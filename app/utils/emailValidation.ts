@@ -119,7 +119,11 @@ export function checkSignupEmail(raw: string): EmailCheck {
   }
 
   if (DISPOSABLE_DOMAINS.includes(domain)) {
-    return { email, error: 'Temporary inboxes aren\'t supported. Please use your regular email address.' };
+    return {
+      email,
+      error:
+        "Temporary inboxes aren't supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce, which can get sign-up emails blocked for everyone. Please use your regular email address.",
+    };
   }
 
   const suggestedDomain = suggestDomain(domain);

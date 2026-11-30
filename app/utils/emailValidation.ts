@@ -45,6 +45,7 @@ const DISPOSABLE_DOMAINS = [
   '10minutemail.com', 'yopmail.com', 'temp-mail.org', 'tempmail.com', 'trashmail.com',
   'throwawaymail.com', 'maildrop.cc', 'dispostable.com', 'getnada.com', 'mailnesia.com',
   'fakeinbox.com', 'mintemail.com', 'emailondeck.com', 'mohmal.com', 'tempail.com',
+  'lazago.com',
 ];
 
 /** Real providers we check typos against. Exact matches are always accepted. */

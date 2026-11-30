@@ -946,7 +946,7 @@ BEGIN
     RETURN jsonb_build_object(
       'error', jsonb_build_object(
         'http_code', 400,
-        'message', 'Temporary inboxes aren''t supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce, which can get sign-up emails blocked for everyone. Please use your regular email address.'
+        'message', 'Temporary inboxes aren''t supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce. Please use your regular email address.'
       )
     );
   END IF;

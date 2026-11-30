@@ -122,7 +122,7 @@ export function checkSignupEmail(raw: string): EmailCheck {
     return {
       email,
       error:
-        "Temporary inboxes aren't supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce, which can get sign-up emails blocked for everyone. Please use your regular email address.",
+        "Temporary inboxes aren't supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce. Please use your regular email address.",
     };
   }
 

@@ -45,6 +45,7 @@ const DISPOSABLE_DOMAINS = [
   '10minutemail.com', 'yopmail.com', 'temp-mail.org', 'tempmail.com', 'trashmail.com',
   'throwawaymail.com', 'maildrop.cc', 'dispostable.com', 'getnada.com', 'mailnesia.com',
   'fakeinbox.com', 'mintemail.com', 'emailondeck.com', 'mohmal.com', 'tempail.com',
+  'lazago.com',
 ];
 
 /** Real providers we check typos against. Exact matches are always accepted. */
@@ -118,7 +119,11 @@ export function checkSignupEmail(raw: string): EmailCheck {
   }
 
   if (DISPOSABLE_DOMAINS.includes(domain)) {
-    return { email, error: 'Temporary inboxes aren\'t supported. Please use your regular email address.' };
+    return {
+      email,
+      error:
+        "Temporary inboxes aren't supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce. Please use your regular email address.",
+    };
   }
 
   const suggestedDomain = suggestDomain(domain);

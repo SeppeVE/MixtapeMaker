@@ -922,17 +922,31 @@ BEGIN
      OR tld IN ('test', 'example', 'invalid', 'localhost', 'local', 'internal')
      OR domain IN (
        'example.com', 'example.net', 'example.org',
-       'test.com', 'test.be', 'fake.com', 'asdf.com', 'abc.com', 'xyz.com', 'domain.com',
-       'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com',
-       '10minutemail.com', 'yopmail.com', 'temp-mail.org', 'tempmail.com', 'trashmail.com',
-       'throwawaymail.com', 'maildrop.cc', 'dispostable.com', 'getnada.com', 'mailnesia.com',
-       'fakeinbox.com', 'mintemail.com', 'emailondeck.com', 'mohmal.com', 'tempail.com'
+       'test.com', 'test.be', 'fake.com', 'asdf.com', 'abc.com', 'xyz.com', 'domain.com'
      )
   THEN
     RETURN jsonb_build_object(
       'error', jsonb_build_object(
         'http_code', 400,
         'message', 'Please sign up with an email address you can receive mail at.'
+      )
+    );
+  END IF;
+
+  -- Disposable inboxes: confirmation mails to them bounce, and our free mail
+  -- service throttles projects with a high bounce rate.
+  IF domain IN (
+       'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'sharklasers.com',
+       '10minutemail.com', 'yopmail.com', 'temp-mail.org', 'tempmail.com', 'trashmail.com',
+       'throwawaymail.com', 'maildrop.cc', 'dispostable.com', 'getnada.com', 'mailnesia.com',
+       'fakeinbox.com', 'mintemail.com', 'emailondeck.com', 'mohmal.com', 'tempail.com',
+       'lazago.com'
+     )
+  THEN
+    RETURN jsonb_build_object(
+      'error', jsonb_build_object(
+        'http_code', 400,
+        'message', 'Temporary inboxes aren''t supported. Mixtape Maker sends its emails through a free service, and confirmation mails to throwaway addresses bounce. Please use your regular email address.'
       )
     );
   END IF;

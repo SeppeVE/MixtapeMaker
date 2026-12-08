@@ -15,6 +15,8 @@ interface PlaylistInput {
 
 export interface CreatedPlaylist {
   status: 'ok' | 'failed';
+  /** True when an earlier export of the exact same playlist was reused. */
+  reused?: boolean;
   playlistUrl?: string;
   playlistId?: string;
   addedCount?: number;
@@ -68,8 +70,10 @@ function parseBody(body: unknown): PlaylistInput[] {
   });
 }
 
+interface SupabaseContext { url: string; anonKey: string; userToken: string }
+
 /** Returns the Supabase user id for the bearer token, or throws 401. */
-async function requireUser(event: import('h3').H3Event): Promise<string> {
+async function requireUser(event: import('h3').H3Event): Promise<{ userId: string; supabase: SupabaseContext }> {
   const auth = getHeader(event, 'authorization');
   const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null;
   if (!token) throw createError({ statusCode: 401, statusMessage: 'Sign in to export to Spotify' });
@@ -81,7 +85,58 @@ async function requireUser(event: import('h3').H3Event): Promise<string> {
   if (!res.ok) throw createError({ statusCode: 401, statusMessage: 'Sign in to export to Spotify' });
   const user = await res.json() as { id?: string };
   if (!user.id) throw createError({ statusCode: 401, statusMessage: 'Sign in to export to Spotify' });
-  return user.id;
+  return { userId: user.id, supabase: { url: supabaseUrl, anonKey: supabaseAnonKey, userToken: token } };
+}
+
+// ── Duplicate detection ──
+// An exact duplicate is the same playlist name with the same tracks in the same
+// order. Hashes live in the spotify_exports table (SUPABASE_SETUP.md, step 3k),
+// reached through two RPCs with the user's own token. Without that table every
+// export just makes a new playlist.
+
+async function contentHash(input: PlaylistInput): Promise<string> {
+  const data = new TextEncoder().encode(JSON.stringify([input.name, input.trackUris]));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function supabaseRpc<T>(sb: SupabaseContext, fn: string, args: Record<string, string>): Promise<T | null> {
+  try {
+    const res = await fetch(`${sb.url}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.userToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    if (!res.ok) {
+      if (res.status !== 404) console.warn(`Supabase ${fn} failed (${res.status})`);
+      return null;
+    }
+    const text = await res.text();
+    return text ? JSON.parse(text) as T : null;
+  } catch (err) {
+    console.warn(`Supabase ${fn} failed:`, err);
+    return null;
+  }
+}
+
+/** An earlier export of this exact playlist, if it still exists on the site account under the same name. */
+async function findExisting(sb: SupabaseContext, hash: string, name: string): Promise<CreatedPlaylist | null> {
+  const rows = await supabaseRpc<{ playlist_id: string; playlist_url: string }[]>(sb, 'get_spotify_export', { p_hash: hash });
+  const row = rows?.[0];
+  if (!row) return null;
+  try {
+    const [playlist, siteUserId] = await Promise.all([
+      siteSpotifyFetch<{ name: string; owner?: { id?: string }; items?: { total?: number }; tracks?: { total?: number } }>(
+        `/playlists/${encodeURIComponent(row.playlist_id)}`,
+      ),
+      getSiteUserId(),
+    ]);
+    if (playlist.owner?.id !== siteUserId || playlist.name !== name) return null;
+    const total = playlist.items?.total ?? playlist.tracks?.total;
+    return { status: 'ok', reused: true, playlistId: row.playlist_id, playlistUrl: row.playlist_url, addedCount: total, coverSet: true };
+  } catch {
+    return null; // deleted or unreadable: make a fresh one
+  }
 }
 
 function enforceKeyLimit(key: string, limit: number, windowMs: number, message: string) {
@@ -147,7 +202,7 @@ export default defineEventHandler(async (event) => {
   }
 
   enforceRateLimit(event, 'spotify-export', IP_LIMIT, IP_WINDOW_MS);
-  const userId = await requireUser(event);
+  const { userId, supabase } = await requireUser(event);
   const playlists = parseBody(await readBody(event));
 
   enforceKeyLimit(`spotify-export-user:${userId}`, USER_DAILY_LIMIT, DAY_MS, 'You have hit today\'s export limit. Try again tomorrow.');
@@ -158,7 +213,17 @@ export default defineEventHandler(async (event) => {
   const results: CreatedPlaylist[] = [];
   for (const input of playlists) {
     try {
-      results.push(await createPlaylist(input));
+      const hash = await contentHash(input);
+      const existing = await findExisting(supabase, hash, input.name);
+      if (existing) {
+        results.push(existing);
+        continue;
+      }
+      const created = await createPlaylist(input);
+      await supabaseRpc(supabase, 'record_spotify_export', {
+        p_hash: hash, p_playlist_id: created.playlistId as string, p_playlist_url: created.playlistUrl as string,
+      });
+      results.push(created);
     } catch (err) {
       console.error('Spotify export failed:', err instanceof Error ? err.message : err);
       const step = err instanceof ExportStepError ? err.step : 'exporting';

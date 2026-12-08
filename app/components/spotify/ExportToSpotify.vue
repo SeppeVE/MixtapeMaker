@@ -18,6 +18,9 @@ type State = 'idle' | 'exporting' | 'success' | 'error';
 // Playlists are made on the Mixtape Maker Spotify account, so the visitor saves
 // or copies them. Said in the button area and again in the success modal.
 const SAVE_TIP = 'In Spotify, tap Save to add it to your library, or use "Add to other playlist" to keep your own copy.';
+// Spotify can take a few seconds before a new playlist shows its tracks, so the
+// button keeps loading at least this long before handing over the link.
+const MIN_EXPORT_MS = 3500;
 
 // getSpotifyExportMode() reads localStorage — must run on the client only.
 const mode = ref<SpotifyExportMode>('combined');
@@ -68,15 +71,17 @@ async function handleClick() {
 
   state.value = 'exporting';
   error.value = null;
+  const minDelay = new Promise(resolve => setTimeout(resolve, MIN_EXPORT_MS));
   try {
     if (effectiveMode.value === 'split') {
-      const sides = await exportMixtapeSidesToSpotify(props.mixtape);
+      const [sides] = await Promise.all([exportMixtapeSidesToSpotify(props.mixtape), minDelay]);
       result.value = sides;
       if (!sides.some(s => s.status === 'ok')) {
         throw new Error(sides.find(s => s.status === 'failed')?.error ?? 'Export failed');
       }
     } else {
-      result.value = await exportMixtapeToSpotify(props.mixtape);
+      const [single] = await Promise.all([exportMixtapeToSpotify(props.mixtape), minDelay]);
+      result.value = single;
     }
     state.value = 'success';
     trackEvent('spotify_exported', { mode: effectiveMode.value });
@@ -91,17 +96,18 @@ async function handleClick() {
         skippedCount > 0 ? `${addedCount} added · ${skippedCount} skipped (not on Spotify)` : null,
         ...notes,
       ].filter((n): n is string => !!n);
+      const allReused = ok.length > 0 && ok.every(s => s.result.reused);
       ui.openSuccessModal({
-        title: ok.length > 1 ? 'Playlists created' : 'Playlist created',
+        title: allReused ? 'Already on Spotify' : ok.length > 1 ? 'Playlists created' : 'Playlist created',
         trigger: 'spotify',
         links: ok.map(s => ({ url: s.result.playlistUrl, openLabel: `Open Side ${s.side}` })),
         note: noteParts.join(' · '),
         facts: mixtapeFacts(props.mixtape),
       });
     } else {
-      const { playlistUrl, addedCount, skippedCount } = result.value;
+      const { playlistUrl, addedCount, skippedCount, reused } = result.value;
       ui.openSuccessModal({
-        title: 'Playlist created',
+        title: reused ? 'Already on Spotify' : 'Playlist created',
         trigger: 'spotify',
         link: { url: playlistUrl, openLabel: 'Open in Spotify' },
         note: skippedCount > 0

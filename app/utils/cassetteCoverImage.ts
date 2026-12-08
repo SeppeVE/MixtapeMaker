@@ -6,7 +6,95 @@ const CASSETTE_W = 300;
 const CASSETTE_H = 195;
 const COVER_SIZE = 1000; // Square cover. Spotify accepts up to ~3000px; 1000 keeps the
 // base64 payload comfortably under Spotify's 256KB limit for custom playlist images.
-const BACKGROUND = '#2A1E28';
+// Each export gets a random background from these base/accent pairs and a
+// random pattern, so a list of exported tapes doesn't look like one cover
+// repeated. Mustard and yellow are left out so the gold cassette stands out.
+const BACKGROUNDS: [base: string, accent: string][] = [
+  ['#2A1E28', '#5B2838'], // plum
+  ['#1F4E5A', '#2E6B78'], // teal
+  ['#C4572E', '#A84722'], // burnt orange
+  ['#8FAE8B', '#7A9A76'], // sage
+  ['#D98E9A', '#C77482'], // dusty pink
+  ['#1E2A4A', '#2C3C66'], // navy
+  ['#EFE8D6', '#DDD2B8'], // cream
+  ['#9C8CC0', '#8676AE'], // lilac
+  ['#A8323A', '#8E2830'], // brick red
+];
+type Pattern = 'solid' | 'stripes' | 'dots' | 'checks' | 'bands' | 'grid';
+const PATTERNS: Pattern[] = ['solid', 'stripes', 'dots', 'checks', 'bands', 'grid'];
+
+function pick<T>(list: readonly T[]): T {
+  return list[Math.floor(Math.random() * list.length)]!;
+}
+
+function paintBackground(ctx: CanvasRenderingContext2D, size: number): void {
+  const [base, accent] = pick(BACKGROUNDS);
+  const pattern = pick(PATTERNS);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = accent;
+  ctx.strokeStyle = accent;
+
+  switch (pattern) {
+    case 'stripes': {
+      // Diagonal stripes
+      ctx.lineWidth = size / 28;
+      const step = size / 10;
+      for (let x = -size; x < size * 2; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + size, size);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'dots': {
+      const step = size / 12;
+      for (let row = 0; row * step < size + step; row++) {
+        for (let col = 0; col * step < size + step; col++) {
+          const x = col * step + (row % 2 ? step / 2 : 0);
+          ctx.beginPath();
+          ctx.arc(x, row * step, step / 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      break;
+    }
+    case 'checks': {
+      const step = size / 10;
+      for (let row = 0; row < 10; row++) {
+        for (let col = 0; col < 10; col++) {
+          if ((row + col) % 2) ctx.fillRect(col * step, row * step, step, step);
+        }
+      }
+      break;
+    }
+    case 'bands': {
+      // Horizontal retro bands, thinning towards the bottom
+      let y = size * 0.55;
+      let h = size * 0.07;
+      while (y < size) {
+        ctx.fillRect(0, y, size, h);
+        y += h * 2.2;
+        h *= 0.8;
+      }
+      break;
+    }
+    case 'grid': {
+      ctx.lineWidth = size / 200;
+      const step = size / 16;
+      for (let i = step; i < size; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0); ctx.lineTo(i, size);
+        ctx.moveTo(0, i); ctx.lineTo(size, i);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'solid':
+      break;
+  }
+}
 // Matches TapePreview.vue's per-side accent (accentColor computed there).
 const ACCENT_COLORS: Record<Side, string> = { A: '#8FC9B7', B: '#B4A0C7' };
 const SPOTIFY_IMAGE_LIMIT_BYTES = 256 * 1024;
@@ -95,8 +183,7 @@ export async function generateCassetteCoverJpegBase64(mixtape: Mixtape, side: Si
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas not supported');
 
-    ctx.fillStyle = BACKGROUND;
-    ctx.fillRect(0, 0, COVER_SIZE, COVER_SIZE);
+    paintBackground(ctx, COVER_SIZE);
 
     const scale = (COVER_SIZE * 0.86) / CASSETTE_W;
     const drawW = CASSETTE_W * scale;

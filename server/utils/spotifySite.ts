@@ -91,6 +91,14 @@ export async function siteSpotifyFetch<T = unknown>(path: string, init: RequestI
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+let siteUserId: string | null = null;
+
+/** The site account's Spotify user id, fetched once per instance. */
+export async function getSiteUserId(): Promise<string> {
+  if (!siteUserId) siteUserId = (await siteSpotifyFetch<{ id: string }>('/me')).id;
+  return siteUserId;
+}
+
 /** At most once a day per instance, log a warning when the account nears the playlist cap. */
 export async function warnIfNearPlaylistCap(): Promise<void> {
   if (Date.now() - lastPlaylistCheck < PLAYLIST_CHECK_INTERVAL_MS) return;

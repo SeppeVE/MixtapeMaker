@@ -15,6 +15,8 @@ export interface ExportResult {
   coverSet: boolean;
   /** Human-readable reason the cover wasn't set, when coverSet is false. */
   coverError?: string;
+  /** True when this exact playlist was exported before and that one is reused. */
+  reused: boolean;
 }
 
 export interface SideExportResult {
@@ -27,6 +29,7 @@ export interface SideExportResult {
 
 interface ServerPlaylist {
   status: 'ok' | 'failed';
+  reused?: boolean;
   playlistUrl?: string;
   playlistId?: string;
   addedCount?: number;
@@ -84,6 +87,7 @@ function toResult(p: ServerPlaylist, songs: Song[]): ExportResult {
     skippedSongs,
     coverSet: p.coverSet ?? false,
     coverError: p.coverError,
+    reused: p.reused ?? false,
   };
 }
 

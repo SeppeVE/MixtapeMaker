@@ -419,6 +419,12 @@ and creates a public playlist on the site's own Spotify account
 Visitors open the link and save it, or copy its tracks into their own
 playlist. Spotify caps an account at roughly 10,000 playlists; the server
 logs a warning at 9,000, and switching to a fresh account is an env change.
+An exact duplicate (same playlist name, same tracks in order) reuses the
+earlier playlist: the server hashes it and looks it up in `spotify_exports`
+(SUPABASE_SETUP.md step 3k) through two RPCs, then checks on Spotify that the
+playlist still exists on the site account under that name. The export button
+stays in its loading state for at least 3.5 s, because Spotify can take a few
+seconds to show a new playlist's tracks.
 
 **Support prompt.** Passive placements (footer button, library card, the
 "Made with" line in the PDF margin, the Spotify playlist description) are

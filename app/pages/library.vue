@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { Mixtape, JCard } from '~/types';
@@ -58,7 +59,8 @@ async function loadTapes() {
   tapesError.value = null;
   try {
     cloudTapes.value = await loadMixtapes(auth.user.id);
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'mixtape-load' });
     tapesError.value = 'Failed to load cloud tapes';
   } finally {
     tapesLoading.value = false;
@@ -99,7 +101,8 @@ async function handleDeleteTape(tape: Mixtape) {
     await deleteMixtape(tape.id);
     cloudTapes.value = cloudTapes.value.filter((t) => t.id !== tape.id);
     ui.showToast('Tape deleted', 'info');
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'mixtape-delete' });
     ui.showToast('Failed to delete tape', 'error');
   }
 }
@@ -123,7 +126,8 @@ async function handleShare(tape: Mixtape) {
     }
     url = buildShareUrl(token);
     trackEvent('mixtape_share_link');
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'mixtape-share' });
     ui.showToast('Failed to create share link', 'error');
     return;
   }

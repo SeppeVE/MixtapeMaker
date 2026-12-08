@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, computed } from 'vue';
 import { useAuthStore } from '~/stores/auth';
 import { uploadJCardImage } from '~/utils/supabaseImages';
@@ -36,6 +37,7 @@ async function handleFile(file: File) {
   } catch (e) {
     error.value = 'Upload failed — try again';
     console.error(e);
+    reportError(e, { area: 'jcard-image-upload' });
   } finally {
     uploading.value = false;
   }

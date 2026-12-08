@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import type { JCard, JCardContent, Mixtape } from '~/types';
@@ -218,6 +219,9 @@ async function runSave(target: JCard, feedback: boolean): Promise<boolean> {
     report();
   } catch (e) {
     console.error('Supabase sync failed:', e);
+    // The toast can still say "saved" here when the local copy worked, so
+    // this report is the only sign that the card never reached the cloud.
+    reportError(e, { area: 'jcard-save', extra: { savedLocally: localOk, firstCloudSave: !persisted } });
     report();
   } finally {
     isSaving.value = false;

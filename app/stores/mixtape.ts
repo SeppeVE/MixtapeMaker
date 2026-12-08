@@ -23,6 +23,7 @@ import {
   loadMixtapeDirtyFromLocal,
   saveMixtapeDirtyToLocal,
 } from '~/utils/localStorage';
+import { reportError } from '~/utils/reportError';
 
 // Content fingerprint used to detect whether a copy is still an exact duplicate
 // of its source (e.g. add-then-remove-again should not "unlock" it).
@@ -155,6 +156,7 @@ export const useMixtapeStore = defineStore('mixtape', () => {
       return true;
     } catch (err) {
       console.error('Save failed:', err);
+      reportError(err, { area: 'mixtape-save' });
       ui.showToast('Failed to save mixtape', 'error');
       return false;
     } finally {
@@ -212,6 +214,7 @@ export const useMixtapeStore = defineStore('mixtape', () => {
       return true;
     } catch (err) {
       console.error('Toggle public failed:', err);
+      reportError(err, { area: 'mixtape-visibility' });
       ui.showToast('Failed to update visibility', 'error');
       return false;
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAsyncData, useSeoMeta, useRequestEvent, setResponseStatus } from '#app';
@@ -120,6 +121,7 @@ async function handleExportPdf() {
     await exportJCardToPDF({ ...card.value.content, paperSize: exportPaperSize.value }, card.value.title || 'jcard');
   } catch (e) {
     console.error(e);
+    reportError(e, { area: 'jcard-pdf' });
     ui.showToast('Could not generate the PDF — please try again', 'error');
   } finally {
     exporting.value = false;

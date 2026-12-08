@@ -6,6 +6,7 @@ import { useMixtapeStore } from '~/stores/mixtape';
 import { generateId } from '~/utils/timeUtils';
 import { copyPublicJCard, JCardCopyError } from '~/utils/jcardDatabase';
 import { savePendingAction, loadPendingAction, clearPendingAction } from '~/utils/pendingAction';
+import { reportError } from '~/utils/reportError';
 
 const AUTH_CONTEXT = 'Log in or sign up to copy this to your library';
 
@@ -71,6 +72,7 @@ export function useCopyToLibrary() {
       await copyJCard(sourceId, auth.user.id);
     } catch (e) {
       console.error('Copy failed:', e);
+      reportError(e, { area: 'copy-to-library' });
       ui.showToast(failureMessage(e), 'error');
     } finally {
       copying.value = false;
@@ -109,6 +111,7 @@ export async function resumePendingCopy(userId: string): Promise<void> {
     }
   } catch (e) {
     console.error('Pending copy failed:', e);
+    reportError(e, { area: 'copy-to-library', extra: { afterSignIn: true } });
     useUiStore().showToast(failureMessage(e), 'error');
   }
 }

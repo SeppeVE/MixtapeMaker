@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import type { Profile } from '~/types';
 import { useAuthStore } from '~/stores/auth';
 import { loadOrCreateOwnProfile, updateProfile as updateProfileRow } from '~/utils/profileDatabase';
+import { reportError } from '~/utils/reportError';
 
 /**
  * The signed-in user's own profile row. Loaded once per session (and again
@@ -41,6 +42,7 @@ export const useProfileStore = defineStore('profile', () => {
       if (seq === requestSeq) profile.value = loaded;
     } catch (err) {
       console.error('Failed to load profile:', err);
+      reportError(err, { area: 'profile-load' });
       if (seq === requestSeq) error.value = 'Failed to load profile';
     } finally {
       if (seq === requestSeq) loading.value = false;

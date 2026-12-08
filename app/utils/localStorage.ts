@@ -1,4 +1,5 @@
 import { Mixtape, JCard } from '../types';
+import { reportError } from '~/utils/reportError';
 
 const isClient = typeof window !== 'undefined';
 const STORAGE_KEY = 'mixtape-current';
@@ -12,6 +13,8 @@ export const saveMixtapeToLocal = (mixtape: Mixtape): void => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(mixtape));
   } catch (error) {
     console.error('Failed to save to local storage:', error);
+    // Usually a full quota: the tape only lives in memory from here on.
+    reportError(error, { area: 'local-storage', level: 'warning', extra: { what: 'mixtape' } });
   }
 };
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, computed, watch } from 'vue';
 import { useSeoMeta, navigateTo } from '#app';
 import { useAuthStore } from '~/stores/auth';
@@ -48,6 +49,7 @@ async function saveUsername() {
     await profileStore.update({ username: usernameNormalized.value });
     ui.showToast('Username updated', 'success');
   } catch (err) {
+    if (!isUsernameTakenError(err)) reportError(err, { area: 'profile-update' });
     ui.showToast(isUsernameTakenError(err) ? 'That username is already taken' : 'Failed to update username', 'error');
   } finally {
     usernameSaving.value = false;
@@ -69,7 +71,8 @@ async function saveBio() {
   try {
     await profileStore.update({ bio: bioTrimmed.value || null });
     ui.showToast('Bio updated', 'success');
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'profile-update' });
     ui.showToast('Failed to update bio', 'error');
   } finally {
     bioSaving.value = false;
@@ -102,6 +105,7 @@ async function onAvatarPicked(e: Event) {
     ui.showToast('Profile picture updated', 'success');
   } catch (err) {
     console.error(err);
+    reportError(err, { area: 'avatar-upload' });
     ui.showToast('Upload failed — is the "avatars" storage bucket set up?', 'error');
   } finally {
     avatarUploading.value = false;
@@ -115,7 +119,8 @@ async function removeAvatar() {
   try {
     await profileStore.update({ avatarUrl: null });
     deleteAvatar(previous);
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'profile-update' });
     ui.showToast('Failed to remove picture', 'error');
   } finally {
     avatarUploading.value = false;
@@ -131,7 +136,8 @@ async function togglePrivate() {
     const next = !profile.value.isPrivate;
     await profileStore.update({ isPrivate: next });
     ui.showToast(next ? 'Your profile is now private' : 'Your profile is now public', 'success');
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'profile-update' });
     ui.showToast('Failed to update privacy', 'error');
   } finally {
     privacySaving.value = false;
@@ -170,6 +176,7 @@ async function deleteAccount() {
     navigateTo('/');
   } catch (err) {
     console.error(err);
+    reportError(err, { area: 'account-delete' });
     ui.showToast('Could not delete your account — please email contact@mixtape-maker.com', 'error');
   } finally {
     deleting.value = false;

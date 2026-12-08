@@ -43,6 +43,14 @@ Local dev uses `nuxt/.env` (already generated from the React `.env`, gitignored)
 Sentry stays disabled when no DSN is set. Init lives in `sentry.client.config.ts` and
 `sentry.server.config.ts`; the module is registered in `nuxt.config.ts`.
 
+Uncaught errors and server 5xx responses are reported automatically. Failures the app
+catches itself (and only shows as a toast) are sent with `reportError` from
+`app/utils/reportError.ts` in the browser and `reportServerError` / `reportServerMessage`
+from `server/utils/sentryReport.ts` on the server. Each event carries an `area` tag
+(`spotify-export`, `spotify-site-account`, `mixtape-save`, `jcard-save`, `jcard-image-upload`,
+`feedback`, `auth`, …) and only the Supabase user id, never an email. Set up a Sentry alert
+on new issues (and on `area:spotify-site-account` warnings) so these reach you by email.
+
 ## Rendering strategy (already configured in `nuxt.config.ts` `routeRules`)
 
 - `/` — prerendered (static, full SEO).

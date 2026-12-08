@@ -1,6 +1,7 @@
 import { Mixtape, Side, Song } from '../types';
 import { generateCassetteCoverJpegBase64 } from './cassetteCoverImage';
 import { supabase } from './supabase';
+import { reportError } from '~/utils/reportError';
 
 // Playlists are created by our server on the site's own Spotify account
 // (server/api/spotify/export.post.ts), so visitors never sign in to Spotify.
@@ -54,6 +55,7 @@ async function buildPayload(mixtape: Mixtape, req: PlaylistRequest) {
     coverJpegBase64 = await generateCassetteCoverJpegBase64(mixtape, req.coverSide);
   } catch (err) {
     console.warn('Could not render playlist cover:', err);
+    reportError(err, { area: 'spotify-export-client', level: 'warning', extra: { step: 'rendering the cover' } });
   }
   return { name: req.name, trackUris, coverJpegBase64 };
 }

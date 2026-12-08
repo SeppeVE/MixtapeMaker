@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, computed, watch } from 'vue';
 import type { JCard, JCardContent, Mixtape, CustomFont, JCardPaperSize, JCardDuplexFlip } from '~/types';
 import { STARTER_PRESETS, starterPresetContent } from '~/utils/jcardStarterPresets';
@@ -120,6 +121,7 @@ async function handleExport() {
     await exportJCardToPDF(content.value, props.card.title || 'jcard');
   } catch (e) {
     console.error(e);
+    reportError(e, { area: 'jcard-pdf' });
     ui.showToast('Could not generate the PDF — please try again', 'error');
     return;
   } finally {

@@ -8,7 +8,7 @@ declare global {
     sitekey: string;
     callback?: (token: string) => void;
     'expired-callback'?: () => void;
-    'error-callback'?: () => void;
+    'error-callback'?: (code?: string | number) => void;
     theme?: 'light' | 'dark' | 'auto';
   }
 

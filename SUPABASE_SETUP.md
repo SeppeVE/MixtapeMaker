@@ -864,6 +864,50 @@ working in the editor today means SELECT and INSERT are already in place, and
 the copy uses exactly those two. `CREATE POLICY` fails on a duplicate name, so
 check **Storage → Policies** before pasting.
 
+## Step 3k: Spotify Export Duplicates (Optional)
+
+Remembers which playlist each exported tape became, so exporting the exact same
+tape again (same title, same tracks in the same order) points to the existing
+playlist instead of making a new one. Without this table every export makes a
+new playlist.
+
+The table has RLS on and no policies, so nobody reads or writes it directly.
+The export endpoint uses the two functions below with the signed-in user's
+token, and checks that a returned playlist still exists, belongs to the site
+Spotify account and has the same name before reusing it.
+
+```sql
+CREATE TABLE spotify_exports (
+  -- sha256 of the playlist name and its track URIs, made by the server
+  content_hash TEXT PRIMARY KEY CHECK (char_length(content_hash) = 64),
+  playlist_id TEXT NOT NULL CHECK (char_length(playlist_id) <= 64),
+  playlist_url TEXT NOT NULL CHECK (char_length(playlist_url) <= 200),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE spotify_exports ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION get_spotify_export(p_hash TEXT)
+RETURNS TABLE (playlist_id TEXT, playlist_url TEXT)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT playlist_id, playlist_url FROM spotify_exports WHERE content_hash = p_hash;
+$$;
+
+CREATE OR REPLACE FUNCTION record_spotify_export(p_hash TEXT, p_playlist_id TEXT, p_playlist_url TEXT)
+RETURNS VOID
+LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  INSERT INTO spotify_exports (content_hash, playlist_id, playlist_url)
+  VALUES (p_hash, p_playlist_id, p_playlist_url)
+  ON CONFLICT (content_hash) DO UPDATE
+    SET playlist_id = EXCLUDED.playlist_id, playlist_url = EXCLUDED.playlist_url, created_at = NOW();
+$$;
+
+REVOKE ALL ON FUNCTION get_spotify_export(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION record_spotify_export(TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION get_spotify_export(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION record_spotify_export(TEXT, TEXT, TEXT) TO authenticated;
+```
+
 ## Step 4: Configure Authentication
 
 1. In the Supabase dashboard, click on **Authentication** in the sidebar

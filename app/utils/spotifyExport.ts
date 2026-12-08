@@ -35,9 +35,24 @@ async function spotifyFetch(url: string, accessToken: string, options: RequestIn
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error((err as { error?: { message?: string } }).error?.message ?? `Spotify error ${res.status}`);
+    const message = (err as { error?: { message?: string } }).error?.message;
+    if (res.status === 403) throw new Error(forbiddenMessage(message));
+    throw new Error(message ?? `Spotify error ${res.status}`);
   }
   return res.json();
+}
+
+// While the Spotify app is in Development Mode, only accounts on its allowlist
+// (Spotify dashboard > User Management) can call the Web API. Anyone else can
+// still log in, but every request, starting with GET /me, comes back 403.
+// Spotify's own message for that ("Check settings on developer.spotify.com/dashboard,
+// the user may not be registered") means nothing to a user, so say what it is.
+function forbiddenMessage(spotifyMessage?: string): string {
+  const notRegistered = !spotifyMessage || /not be registered|developer\.spotify\.com/i.test(spotifyMessage);
+  if (notRegistered) {
+    return "Spotify blocked this export (403). Spotify export is currently limited to a few approved accounts, and yours isn't one of them yet.";
+  }
+  return `Spotify refused the request (403): ${spotifyMessage}. Try disconnecting and reconnecting Spotify.`;
 }
 
 // The images endpoint takes a raw base64 JPEG body (not JSON) and returns 202
@@ -62,18 +77,15 @@ async function uploadPlaylistCover(playlistId: string, accessToken: string, base
   }
 }
 
-async function getSpotifyExportContext(): Promise<{ tokens: SpotifyTokens; userId: string }> {
+async function getSpotifyExportContext(): Promise<{ tokens: SpotifyTokens }> {
   let tokens: SpotifyTokens | null = getStoredTokens();
   if (!tokens) throw new Error('Not connected to Spotify');
   if (isTokenExpired()) tokens = await refreshAccessToken();
-
-  const me = await spotifyFetch(`${API}/me`, tokens.accessToken);
-  return { tokens, userId: me.id };
+  return { tokens };
 }
 
 async function createSidePlaylist(
   tokens: SpotifyTokens,
-  userId: string,
   mixtape: Mixtape,
   name: string,
   songs: Song[],
@@ -82,7 +94,7 @@ async function createSidePlaylist(
   const trackUris = songs.filter(s => s.spotifyUri).map(s => s.spotifyUri as string);
   const skippedSongs = songs.filter(s => !s.spotifyUri);
 
-  const playlist = await spotifyFetch(`${API}/users/${userId}/playlists`, tokens.accessToken, {
+  const playlist = await spotifyFetch(`${API}/me/playlists`, tokens.accessToken, {
     method: 'POST',
     body: JSON.stringify({
       name,
@@ -97,7 +109,7 @@ async function createSidePlaylist(
   let addedCount = 0;
   for (let i = 0; i < trackUris.length; i += 100) {
     const batch = trackUris.slice(i, i + 100);
-    await spotifyFetch(`${API}/playlists/${playlistId}/tracks`, tokens.accessToken, {
+    await spotifyFetch(`${API}/playlists/${playlistId}/items`, tokens.accessToken, {
       method: 'POST',
       body: JSON.stringify({ uris: batch }),
     });
@@ -125,9 +137,9 @@ async function createSidePlaylist(
 }
 
 export async function exportMixtapeToSpotify(mixtape: Mixtape): Promise<ExportResult> {
-  const { tokens, userId } = await getSpotifyExportContext();
+  const { tokens } = await getSpotifyExportContext();
   const allSongs = [...mixtape.sideA, ...mixtape.sideB];
-  return createSidePlaylist(tokens, userId, mixtape, mixtape.title, allSongs, 'both');
+  return createSidePlaylist(tokens, mixtape, mixtape.title, allSongs, 'both');
 }
 
 /**
@@ -136,7 +148,7 @@ export async function exportMixtapeToSpotify(mixtape: Mixtape): Promise<ExportRe
  * Side A playlist — the caller gets a result per side either way.
  */
 export async function exportMixtapeSidesToSpotify(mixtape: Mixtape): Promise<SideExportResult[]> {
-  const { tokens, userId } = await getSpotifyExportContext();
+  const { tokens } = await getSpotifyExportContext();
   const baseTitle = mixtape.title || 'Untitled Mixtape';
   const sides: { side: Side; songs: Song[] }[] = [
     { side: 'A', songs: mixtape.sideA },
@@ -150,7 +162,7 @@ export async function exportMixtapeSidesToSpotify(mixtape: Mixtape): Promise<Sid
       continue;
     }
     try {
-      const result = await createSidePlaylist(tokens, userId, mixtape, `${baseTitle} (Side ${side})`, songs, side);
+      const result = await createSidePlaylist(tokens, mixtape, `${baseTitle} (Side ${side})`, songs, side);
       results.push({ side, status: 'ok', result });
     } catch (err) {
       results.push({ side, status: 'failed', error: err instanceof Error ? err.message : 'Export failed' });

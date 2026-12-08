@@ -8,7 +8,7 @@ import { trackEvent } from '~/utils/analytics';
 import { generateId } from '~/utils/timeUtils';
 import { DEFAULT_MIXTAPE_TITLE, isMixtapeUntitled } from '~/utils/mixtapeTitle';
 import { findProfanity, PROFANITY_MESSAGE } from '~/utils/profanity';
-import { isCloudId } from '~/utils/cloudId';
+import { isMixtapeInCloud } from '~/utils/cloudId';
 import {
   saveMixtape,
   toggleMixtapePublic,
@@ -135,7 +135,7 @@ export const useMixtapeStore = defineStore('mixtape', () => {
     isSaving.value = true;
     try {
       const sent = mixtape.value;
-      const firstSave = !isCloudId(sent.id);
+      const firstSave = !isMixtapeInCloud(sent);
       const saved = await saveMixtape(sent, auth.user.id);
       trackEvent('mixtape_saved', { first: firstSave });
       if (mixtape.value === sent) {
@@ -175,10 +175,10 @@ export const useMixtapeStore = defineStore('mixtape', () => {
     mixtape.value = loaded;
     trackCopySignature(mixtape.value);
     // A cloud tape starts clean, even an unedited copy saved from Explore (its
-    // isCopy flag only means "matches its source", not "unsaved"). A local
-    // draft, including a fresh copy that hasn't been saved yet, isn't in the
-    // cloud, so it starts unsaved.
-    const inCloud = isCloudId(loaded.id);
+    // isCopy flag only means "matches its source", not "unsaved") or an older
+    // tape that still has a pre-UUID id. A local draft, including a fresh copy
+    // that hasn't been saved yet, isn't in the cloud, so it starts unsaved.
+    const inCloud = isMixtapeInCloud(loaded);
     cloudSignature = inCloud ? contentSignature(loaded) : null;
     dirty.value = !inCloud;
     navigateTo('/mixtape');

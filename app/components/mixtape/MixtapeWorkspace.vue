@@ -3,7 +3,7 @@ import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import type { Song, Side, Mixtape } from '~/types';
 import { useMixtapeStore } from '~/stores/mixtape';
-import { isCloudId } from '~/utils/cloudId';
+import { isMixtapeInCloud } from '~/utils/cloudId';
 import { isMixtapeUntitled } from '~/utils/mixtapeTitle';
 import { useUnsavedStore } from '~/stores/unsaved';
 import { trackEvent } from '~/utils/analytics';
@@ -164,7 +164,7 @@ function saveTitle() {
             :mixtape="mixtape"
             :side-a="sideA"
             :is-saving="store.isSaving"
-            :is-cloud-saved="isCloudId(mixtape.id)"
+            :is-cloud-saved="isMixtapeInCloud(mixtape)"
             @update="update"
             @save="store.save()"
             @new-mixtape="store.newMixtape()"

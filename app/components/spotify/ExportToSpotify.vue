@@ -16,8 +16,8 @@ const auth = useAuthStore();
 type State = 'idle' | 'exporting' | 'success' | 'error';
 
 // Playlists are made on the Mixtape Maker Spotify account, so the visitor saves
-// or copies them. Said in the button area and again in the success modal.
-const SAVE_TIP = 'In Spotify, tap Save to add it to your library, or use "Add to other playlist" to keep your own copy.';
+// them to their own library. Shown in the success modal.
+const SAVE_TIP = 'Tap Save in Spotify to add it to your library.';
 // Spotify can take a few seconds before a new playlist shows its tracks, so the
 // button keeps loading at least this long before handing over the link.
 const MIN_EXPORT_MS = 3500;
@@ -185,8 +185,6 @@ async function handleClick() {
       <IconUpload v-if="signedIn && !busy" class="icon-inline" aria-hidden="true" />
       {{ label }}
     </button>
-
-    <p class="export-hint">No Spotify login needed. {{ SAVE_TIP }}</p>
   </div>
 </template>
 
@@ -196,14 +194,6 @@ async function handleClick() {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.export-hint {
-  font-size: 10px;
-  opacity: 0.6;
-  margin: 0;
-  font-family: var(--font-display);
-  line-height: 1.4;
 }
 
 .export-result {

@@ -68,7 +68,7 @@ const FAQS = [
   },
   {
     q: 'Do I need a Spotify account to search?',
-    a: 'No. Search works without linking anything. You only connect Spotify when you want to export a tape as a playlist.',
+    a: 'No. Search works without linking anything, and so does exporting: playlists are made on the Mixtape Maker Spotify account, and you save them to your own library from Spotify.',
   },
   {
     q: 'Can I use it on my phone?',

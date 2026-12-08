@@ -25,6 +25,10 @@ if (!clientId || !clientSecret) {
   console.error('Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET.');
   process.exit(1);
 }
+if (!/^[0-9a-f]{32}$/i.test(clientId) || !/^[0-9a-f]{32}$/i.test(clientSecret)) {
+  console.error('SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET should each be the 32-character value from the app\'s Settings in the Spotify dashboard, without quotes or brackets.');
+  process.exit(1);
+}
 
 const state = randomBytes(16).toString('hex');
 const authUrl = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({

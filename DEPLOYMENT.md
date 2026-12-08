@@ -23,7 +23,6 @@ Rename the client vars to the `NUXT_PUBLIC_` prefix; keep the server secrets as-
 | --- | --- | --- |
 | Supabase URL (client) | `VITE_SUPABASE_URL` | `NUXT_PUBLIC_SUPABASE_URL` |
 | Supabase anon key (client) | `VITE_SUPABASE_ANON_KEY` | `NUXT_PUBLIC_SUPABASE_ANON_KEY` |
-| Spotify client id (client, PKCE) | `VITE_SPOTIFY_CLIENT_ID` | `NUXT_PUBLIC_SPOTIFY_CLIENT_ID` |
 | Spotify client id (server) | `SPOTIFY_CLIENT_ID` | `SPOTIFY_CLIENT_ID` (unchanged) |
 | Spotify client secret (server) | `SPOTIFY_CLIENT_SECRET` | `SPOTIFY_CLIENT_SECRET` (unchanged) |
 
@@ -48,10 +47,32 @@ Sentry stays disabled when no DSN is set. Init lives in `sentry.client.config.ts
 
 - `/` — prerendered (static, full SEO).
 - `/explore`, `/explore/**`, `/share/**` — SSR (server-rendered for SEO + link previews).
-- `/mixtape`, `/library`, `/cards/**`, `/spotify-callback` — client-only (`ssr: false`),
+- `/mixtape`, `/library`, `/cards/**` — client-only (`ssr: false`),
   which keeps browser-only code (Tiptap, html-to-image, localStorage, FontFace) off the server.
 
-## Spotify redirect URI
+## Spotify export (site account)
 
-The PKCE flow redirects to `/spotify-callback`. Ensure that URL (for each deployed
-domain) is registered in the Spotify developer dashboard, same as before.
+Exported playlists are created on a dedicated Spotify account, not the visitor's.
+The Spotify app's owner needs Premium (a Development Mode rule); the site account
+can be free.
+
+1. In the Spotify developer dashboard, open the app and add the site account under
+   **User Management**. In **Settings**, add the redirect URI
+   `http://127.0.0.1:8888/callback`.
+2. On your own computer, in this repo, run:
+
+   ```
+   SPOTIFY_CLIENT_ID=<client id> SPOTIFY_CLIENT_SECRET=<client secret> node scripts/spotify-site-token.mjs
+   ```
+
+   Open the printed link in a private window, sign in as the **site account**
+   and approve. The script prints a refresh token.
+3. Set `SPOTIFY_SITE_REFRESH_TOKEN` to that token and
+   `NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED=true` in the hosting env vars, then redeploy.
+
+To move exports to a new account later (Spotify caps one account at roughly
+10,000 playlists; the server logs a warning at 9,000), repeat these steps with
+the new account. Playlists already made stay where they are.
+
+The old `NUXT_PUBLIC_SPOTIFY_CLIENT_ID` variable and the `/spotify-callback`
+redirect URI are no longer used and can be removed.

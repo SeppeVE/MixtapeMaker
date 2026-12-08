@@ -39,7 +39,8 @@ export default defineNuxtConfig({
     '/library': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/profile': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
     '/admin': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
-    '/spotify-callback': { ssr: false, headers: { 'X-Robots-Tag': 'noindex' } },
+    // Old return leg of the per-user Spotify login; export no longer needs it.
+    '/spotify-callback': { redirect: '/mixtape' },
     // Legacy redirects. Permanent (301) so Google drops the old URL; the
     // default 307 kept /editor listed as "crawled - currently not indexed".
     '/editor': { redirect: { to: '/mixtape', statusCode: 301 } },
@@ -54,10 +55,9 @@ export default defineNuxtConfig({
     public: {
       supabaseUrl: '',       // NUXT_PUBLIC_SUPABASE_URL
       supabaseAnonKey: '',   // NUXT_PUBLIC_SUPABASE_ANON_KEY
-      spotifyClientId: '',   // NUXT_PUBLIC_SPOTIFY_CLIENT_ID
-      // Spotify export (playlist creation) is off while the Spotify app is in Development
-      // Mode, where only allowlisted accounts can use it. Set NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED=true
-      // to show the export button again.
+      // Spotify export creates playlists on the site's own Spotify account, which needs
+      // SPOTIFY_SITE_REFRESH_TOKEN (see scripts/spotify-site-token.mjs). Set
+      // NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED=true once that is in place.
       spotifyExportEnabled: false,
       turnstileSiteKey: '',  // NUXT_PUBLIC_TURNSTILE_SITE_KEY
       umami: {

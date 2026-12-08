@@ -102,7 +102,6 @@ Rendering mode is set per route in `nuxt.config.ts` → `routeRules`.
 | `/admin` | `pages/admin.vue` | client | Post/delete site notifications. Gated by `profile.isAdmin`. |
 | `/how-to` | `pages/how-to.vue` | SSR | Static guide on recording to cassette. |
 | `/privacy` | `pages/privacy.vue` | prerender | Privacy policy. Update it whenever a data flow changes. |
-| `/spotify-callback` | `pages/spotify-callback.vue` | client | OAuth PKCE return leg; exchanges the code, stores tokens, redirects back. |
 | `/editor`, `/cards` | (route rules) | redirect | Legacy URLs → `/mixtape`, `/library?tab=jcards`. |
 
 SSR pages fetch with `useAsyncData` and, on a miss, call `setResponseStatus(404)`
@@ -167,7 +166,7 @@ SQL functions the client calls or relies on:
 | `feedback_rate_limit_ok(uid)` | One feedback per user per 10 minutes. |
 | `delete_own_account()` | Deletes the caller's `auth.users` row; cascades to profile, mixtapes, jcards. Called via `supabase.rpc()`. |
 
-### 4.3 Browser storage (`utils/localStorage.ts`, `utils/spotifyAuth.ts`)
+### 4.3 Browser storage (`utils/localStorage.ts`)
 
 | Key | Contents |
 | --- | --- |
@@ -177,7 +176,6 @@ SQL functions the client calls or relies on:
 | `pending-action` | A copy requested while signed out, replayed after sign-in (`utils/pendingAction.ts`). Expires after 30 minutes, capped at 256KB. |
 | `mixtape-pending-save-ids` | local id → cloud id cache for first saves (capped at 200). |
 | `mixtape-dirty` | `'1'` while the draft has edits the cloud hasn't seen (drives the leave warning). |
-| Spotify tokens | Access/refresh token for playlist export; never sent to our server. |
 | `mixtape-feedback-last-submit` | Client-side feedback cooldown. |
 | `mixtape-notification-dismissed` (session) | Notification closed in this tab. |
 | `supportPromptLastShownAt`, `supportPromptOptOut`, `supportPromptClickedAt`, `printChecklistOptOut` | Support-prompt suppression (`utils/supportPrompt.ts`); mirrored to `user_preferences` when signed in. |
@@ -228,8 +226,7 @@ the router guard and the `beforeunload` listener for the unsaved store.
 | Module | Role |
 | --- | --- |
 | `spotify.ts` | `searchSpotify(query)` → calls our `/api/spotify/search` proxy and maps results to `Song[]`. |
-| `spotifyAuth.ts` | PKCE flow for the *user's* account: `startSpotifyAuth`, token storage/refresh, `hasImageUploadScope`. |
-| `spotifyExport.ts` | Creates a playlist from a mixtape, adds tracks, tries to set the cassette art as cover. |
+| `spotifyExport.ts` | Renders the cassette cover(s) and asks `/api/spotify/export` to create the playlist(s); needs a signed-in user. |
 | `cassetteCoverImage.ts` | Rasterises the cassette SVG to a small JPEG (string template, no Vue) for the playlist cover. |
 
 ### J-card
@@ -413,10 +410,15 @@ folder. Commit both folders to ship a preset (or a deletion).
 hidden `createApp`, waits for fonts/images, `toPng()`s each face, and places
 them on A4/Letter/fit pages via `pdf-lib`, mirroring page 2 for duplex.
 
-**Spotify export.** Button → `startSpotifyAuth()` (PKCE, redirect to Spotify)
-→ `/spotify-callback` exchanges the code and stores tokens in localStorage →
-back on the page, `exportMixtapeToSpotify()` creates the playlist, adds
-tracks by URI, and uploads the cassette JPEG as cover if the scope allows.
+**Spotify export.** Visitors never sign in to Spotify. `exportMixtapeToSpotify()`
+renders the cassette JPEG in the browser and posts the track URIs to
+`server/api/spotify/export.post.ts` with the Supabase access token. The server
+checks the user, rate limits (per IP, per user per day, site-wide per day),
+and creates a public playlist on the site's own Spotify account
+(`server/utils/spotifySite.ts`, refresh token in `SPOTIFY_SITE_REFRESH_TOKEN`).
+Visitors open the link and save it, or copy its tracks into their own
+playlist. Spotify caps an account at roughly 10,000 playlists; the server
+logs a warning at 9,000, and switching to a fresh account is an env change.
 
 **Support prompt.** Passive placements (footer button, library card, the
 "Made with" line in the PDF margin, the Spotify playlist description) are
@@ -478,8 +480,9 @@ Environment variables (see `.env.example`):
 | Variable | Where used |
 | --- | --- |
 | `NUXT_PUBLIC_SUPABASE_URL`, `NUXT_PUBLIC_SUPABASE_ANON_KEY` | `utils/supabase.ts` |
-| `NUXT_PUBLIC_SPOTIFY_CLIENT_ID` | `utils/spotifyAuth.ts` (PKCE, public by design) |
-| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | server only, `server/api/spotify/search.get.ts` |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | server only, `server/api/spotify/search.get.ts` and `server/utils/spotifySite.ts` |
+| `SPOTIFY_SITE_REFRESH_TOKEN` | server only, `server/utils/spotifySite.ts` (site account that owns exported playlists) |
+| `NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED` | shows the export button and enables `/api/spotify/export` |
 | `NUXT_PUBLIC_TURNSTILE_SITE_KEY` | `auth/TurnstileWidget.vue`; the secret goes into Supabase's dashboard, not the app |
 
 ---

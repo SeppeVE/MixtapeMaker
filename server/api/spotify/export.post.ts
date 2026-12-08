@@ -108,7 +108,9 @@ async function supabaseRpc<T>(sb: SupabaseContext, fn: string, args: Record<stri
       body: JSON.stringify(args),
     });
     if (!res.ok) {
-      if (res.status !== 404) console.warn(`Supabase ${fn} failed (${res.status})`);
+      // 404 here usually means the SQL from SUPABASE_SETUP.md step 3k hasn't been run.
+      const detail = await res.text().catch(() => '');
+      console.warn(`Supabase ${fn} failed (${res.status}): ${detail.slice(0, 300)}`);
       return null;
     }
     const text = await res.text();
@@ -123,7 +125,10 @@ async function supabaseRpc<T>(sb: SupabaseContext, fn: string, args: Record<stri
 async function findExisting(sb: SupabaseContext, hash: string, name: string): Promise<CreatedPlaylist | null> {
   const rows = await supabaseRpc<{ playlist_id: string; playlist_url: string }[]>(sb, 'get_spotify_export', { p_hash: hash });
   const row = rows?.[0];
-  if (!row) return null;
+  if (!row) {
+    console.info(`Duplicate check: no earlier export for ${hash.slice(0, 12)}`);
+    return null;
+  }
   try {
     const [playlist, siteUserId] = await Promise.all([
       siteSpotifyFetch<{ name: string; owner?: { id?: string }; items?: { total?: number }; tracks?: { total?: number } }>(
@@ -131,10 +136,14 @@ async function findExisting(sb: SupabaseContext, hash: string, name: string): Pr
       ),
       getSiteUserId(),
     ]);
-    if (playlist.owner?.id !== siteUserId || playlist.name !== name) return null;
+    if (playlist.owner?.id !== siteUserId || playlist.name !== name) {
+      console.info(`Duplicate check: earlier playlist ${row.playlist_id} doesn't match (owner ${playlist.owner?.id} vs ${siteUserId}, name "${playlist.name}" vs "${name}")`);
+      return null;
+    }
     const total = playlist.items?.total ?? playlist.tracks?.total;
     return { status: 'ok', reused: true, playlistId: row.playlist_id, playlistUrl: row.playlist_url, addedCount: total, coverSet: true };
-  } catch {
+  } catch (err) {
+    console.info(`Duplicate check: could not read earlier playlist ${row.playlist_id}:`, err instanceof Error ? err.message : err);
     return null; // deleted or unreadable: make a fresh one
   }
 }

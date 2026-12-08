@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
-import { isSpotifyExportEnabled } from '~/utils/spotifyAuth';
+import { isSpotifyExportEnabled } from '~/utils/spotify';
 import type { Mixtape, Profile, JCard } from '~/types';
 import { useCopyToLibrary } from '~/composables/useCopyToLibrary';
 import IconCassette from '~icons/ph/cassette-tape';

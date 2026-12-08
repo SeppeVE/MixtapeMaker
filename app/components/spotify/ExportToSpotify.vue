@@ -2,8 +2,8 @@
 import { ref, computed, onMounted } from 'vue';
 import type { Mixtape } from '~/types';
 import { useUiStore } from '~/stores/ui';
-import { exportMixtapeToSpotify, exportMixtapeSidesToSpotify, type ExportResult, type SideExportResult } from '~/utils/spotifyExport';
-import { isAuthenticated, clearTokens, startSpotifyAuth } from '~/utils/spotifyAuth';
+import { useAuthStore } from '~/stores/auth';
+import { exportMixtapeToSpotify, exportMixtapeSidesToSpotify, SignInRequiredError, type ExportResult, type SideExportResult } from '~/utils/spotifyExport';
 import { mixtapeFacts } from '~/utils/mixtapeStats';
 import { trackEvent } from '~/utils/analytics';
 import { getSpotifyExportMode, setSpotifyExportMode, type SpotifyExportMode } from '~/utils/localStorage';
@@ -11,16 +11,23 @@ import IconUpload from '~icons/material-symbols/upload-rounded';
 
 const props = defineProps<{ mixtape: Mixtape }>();
 const ui = useUiStore();
+const auth = useAuthStore();
 
-type State = 'idle' | 'connecting' | 'exporting' | 'success' | 'error';
+type State = 'idle' | 'exporting' | 'success' | 'error';
 
-// isAuthenticated()/getSpotifyExportMode() read localStorage — must run on the client only.
-const connected = ref(false);
+// Playlists are made on the Mixtape Maker Spotify account, so the visitor saves
+// or copies them. Said in the button area and again in the success modal.
+const SAVE_TIP = 'In Spotify, tap Save to add it to your library, or use "Add to other playlist" to keep your own copy.';
+
+// getSpotifyExportMode() reads localStorage — must run on the client only.
 const mode = ref<SpotifyExportMode>('combined');
 onMounted(() => {
-  connected.value = isAuthenticated();
   mode.value = getSpotifyExportMode();
+  // Leftover from the old per-user Spotify login; no longer used.
+  localStorage.removeItem('spotify_tokens');
 });
+
+const signedIn = computed(() => !!auth.user);
 
 const canSplit = computed(() =>
   props.mixtape.sideA.some(s => s.spotifyUri) &&
@@ -38,12 +45,12 @@ const state = ref<State>('idle');
 const result = ref<ExportResult | SideExportResult[] | null>(null);
 const error = ref<string | null>(null);
 
-const busy = computed(() => state.value === 'connecting' || state.value === 'exporting');
+const busy = computed(() => state.value === 'exporting');
 const label = computed(() =>
   state.value === 'exporting' ? 'Exporting...'
-  : state.value === 'connecting' ? 'Connecting...'
-  : connected.value ? (effectiveMode.value === 'split' ? 'Export A & B' : 'Export to Spotify')
-  : 'Connect Spotify'
+  : !signedIn.value ? 'Sign in to export'
+  : effectiveMode.value === 'split' ? 'Export A & B'
+  : 'Export to Spotify'
 );
 
 const singleResult = computed<ExportResult | null>(() => (result.value && !Array.isArray(result.value) ? result.value : null));
@@ -52,25 +59,10 @@ const okSideResults = computed(() => sideResults.value.filter(r => r.status === 
 const otherSideResults = computed(() => sideResults.value.filter(r => r.status !== 'ok'));
 const combinedAdded = computed(() => okSideResults.value.reduce((sum, r) => sum + (r.result?.addedCount ?? 0), 0));
 const combinedSkipped = computed(() => okSideResults.value.reduce((sum, r) => sum + (r.result?.skippedCount ?? 0), 0));
-// Only one cover-scope note is shown even though it can affect both playlists.
-const coverError = computed(() => okSideResults.value.find(r => !r.result?.coverSet)?.result?.coverError);
-
-function handleDisconnect() {
-  clearTokens();
-  connected.value = false;
-  state.value = 'idle';
-  result.value = null;
-}
 
 async function handleClick() {
-  if (!connected.value) {
-    state.value = 'connecting';
-    try {
-      await startSpotifyAuth();
-    } catch {
-      state.value = 'error';
-      error.value = 'Could not start Spotify login. Check NUXT_PUBLIC_SPOTIFY_CLIENT_ID.';
-    }
+  if (!signedIn.value) {
+    ui.openAuth('Sign in to export this tape as a Spotify playlist.');
     return;
   }
 
@@ -80,12 +72,11 @@ async function handleClick() {
     if (effectiveMode.value === 'split') {
       const sides = await exportMixtapeSidesToSpotify(props.mixtape);
       result.value = sides;
-      const failedCover = sides.find(s => s.status === 'ok' && s.result && !s.result.coverSet);
-      if (failedCover) console.warn('Spotify playlist cover not set:', failedCover.result?.coverError);
+      if (!sides.some(s => s.status === 'ok')) {
+        throw new Error(sides.find(s => s.status === 'failed')?.error ?? 'Export failed');
+      }
     } else {
-      const single = await exportMixtapeToSpotify(props.mixtape);
-      result.value = single;
-      if (!single.coverSet) console.warn('Spotify playlist cover not set:', single.coverError);
+      result.value = await exportMixtapeToSpotify(props.mixtape);
     }
     state.value = 'success';
     trackEvent('spotify_exported', { mode: effectiveMode.value });
@@ -96,6 +87,7 @@ async function handleClick() {
       const skippedCount = ok.reduce((sum, s) => sum + s.result.skippedCount, 0);
       const notes = result.value.filter(s => s.status !== 'ok').map(s => s.error).filter((n): n is string => !!n);
       const noteParts = [
+        SAVE_TIP,
         skippedCount > 0 ? `${addedCount} added · ${skippedCount} skipped (not on Spotify)` : null,
         ...notes,
       ].filter((n): n is string => !!n);
@@ -103,7 +95,7 @@ async function handleClick() {
         title: ok.length > 1 ? 'Playlists created' : 'Playlist created',
         trigger: 'spotify',
         links: ok.map(s => ({ url: s.result.playlistUrl, openLabel: `Open Side ${s.side}` })),
-        note: noteParts.length ? noteParts.join(' · ') : undefined,
+        note: noteParts.join(' · '),
         facts: mixtapeFacts(props.mixtape),
       });
     } else {
@@ -113,12 +105,17 @@ async function handleClick() {
         trigger: 'spotify',
         link: { url: playlistUrl, openLabel: 'Open in Spotify' },
         note: skippedCount > 0
-          ? `${addedCount} added · ${skippedCount} skipped (not on Spotify)`
-          : undefined,
+          ? `${SAVE_TIP} · ${addedCount} added · ${skippedCount} skipped (not on Spotify)`
+          : SAVE_TIP,
         facts: mixtapeFacts(props.mixtape),
       });
     }
   } catch (err) {
+    if (err instanceof SignInRequiredError) {
+      state.value = 'idle';
+      ui.openAuth('Sign in to export this tape as a Spotify playlist.');
+      return;
+    }
     error.value = err instanceof Error ? err.message : 'Export failed';
     state.value = 'error';
   }
@@ -165,7 +162,6 @@ async function handleClick() {
       <p v-if="combinedSkipped > 0" class="export-skipped">
         {{ combinedAdded }} added · {{ combinedSkipped }} skipped (not on Spotify)
       </p>
-      <p v-if="coverError" class="export-skipped">{{ coverError }}</p>
     </div>
     <div v-else-if="state === 'success' && singleResult" class="export-result">
       <a class="btn action-btn export-btn--success" :href="singleResult.playlistUrl" target="_blank" rel="noopener noreferrer">
@@ -180,17 +176,11 @@ async function handleClick() {
       <button class="btn action-btn" @click="state = 'idle'">Retry</button>
     </div>
     <button v-else class="btn action-btn" :disabled="busy" @click="handleClick">
-      <IconUpload v-if="connected && !busy" class="icon-inline" aria-hidden="true" />
+      <IconUpload v-if="signedIn && !busy" class="icon-inline" aria-hidden="true" />
       {{ label }}
     </button>
 
-    <div class="export-spotify-status">
-      <span :class="`export-dot export-dot--${connected ? 'on' : 'off'}`" />
-      <span class="export-status-label">
-        {{ connected ? 'Spotify linked' : 'Not linked to Spotify' }}
-      </span>
-      <button v-if="connected" class="export-disconnect" @click="handleDisconnect">disconnect</button>
-    </div>
+    <p class="export-hint">No Spotify login needed. {{ SAVE_TIP }}</p>
   </div>
 </template>
 
@@ -202,39 +192,13 @@ async function handleClick() {
   gap: 6px;
 }
 
-.export-spotify-status {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  opacity: 0.85;
-}
-
-.export-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.export-status-label {
+.export-hint {
+  font-size: 10px;
+  opacity: 0.6;
+  margin: 0;
   font-family: var(--font-display);
-  letter-spacing: 0.2px;
+  line-height: 1.4;
 }
-
-.export-disconnect {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  font-size: 12px;
-  font-family: var(--font-display);
-  opacity: 0.5;
-  text-decoration: underline;
-  margin-left: 2px;
-}
-
-.export-disconnect:hover { opacity: 0.9; }
 
 .export-result {
   display: flex;

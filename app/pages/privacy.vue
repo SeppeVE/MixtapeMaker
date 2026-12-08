@@ -4,7 +4,7 @@ import { useSeoMeta } from '#app';
 // Plain-language privacy policy. Every claim in here mirrors what the code
 // actually does — if a data flow changes (new provider, new field), update
 // the matching section and bump LAST_UPDATED.
-const LAST_UPDATED = '20 October 2026';
+const LAST_UPDATED = '8 December 2026';
 const CONTACT_EMAIL = 'contact@mixtape-maker.com';
 
 const SEO_TITLE = 'Privacy Policy — Mixtape Maker';
@@ -49,7 +49,7 @@ const PROVIDERS = [
   {
     name: 'Spotify',
     role: 'Song search and playlist export',
-    what: 'Search terms you type are forwarded to Spotify through our server. If you export a mixtape, you connect your own Spotify account; the access token is kept only in your browser and lets us create a playlist and set its cover image on your behalf.',
+    what: 'Search terms you type are forwarded to Spotify through our server. If you export a mixtape, our server creates a public playlist on the Mixtape Maker Spotify account with the tape\'s title, its Spotify tracks and a cassette cover image. You don\'t sign in to Spotify, and nothing about your account is sent to Spotify.',
   },
   {
     name: 'Google',
@@ -206,7 +206,6 @@ const PROVIDERS = [
           <ul class="gd-list">
             <li>The mixtape and J-card you're currently working on, plus J-cards you haven't uploaded.</li>
             <li>Your login session token, so you stay signed in.</li>
-            <li>Your Spotify access token if you connected Spotify for playlist export. It is never sent to our server.</li>
             <li>If you asked to copy a mixtape or J-card while signed out, which one it was — so the copy can finish once you sign in. It is discarded after 30 minutes, or as soon as the copy is made.</li>
             <li>Small flags such as "feedback sent recently", "notification closed in this tab" and, when signed out, whether you muted the "Buy me a coffee" note or the print checklist.</li>
           </ul>

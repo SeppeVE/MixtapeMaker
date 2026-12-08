@@ -3,7 +3,7 @@ import { ref, computed, nextTick } from 'vue';
 import type { Mixtape, CassetteLength } from '~/types';
 import { formatTime, calculateTotalDuration } from '~/utils/timeUtils';
 import { isMixtapeUntitled } from '~/utils/mixtapeTitle';
-import { isSpotifyExportEnabled } from '~/utils/spotifyAuth';
+import { isSpotifyExportEnabled } from '~/utils/spotify';
 import IconSave from '~icons/material-symbols/save-rounded';
 
 const props = defineProps<{

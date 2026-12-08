@@ -1,4 +1,10 @@
+import { useRuntimeConfig } from '#app';
 import { SpotifySearchResponse, SpotifyTrack, Song } from '../types';
+
+/** Whether the Spotify playlist export is shown (NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED). */
+export function isSpotifyExportEnabled(): boolean {
+  return Boolean(useRuntimeConfig().public.spotifyExportEnabled);
+}
 
 /**
  * Search for tracks via our server-side API endpoint.

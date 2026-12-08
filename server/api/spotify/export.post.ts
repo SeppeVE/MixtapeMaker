@@ -90,20 +90,35 @@ function enforceKeyLimit(key: string, limit: number, windowMs: number, message: 
   }
 }
 
+/** Records which step failed, so the visitor and the logs can tell them apart. */
+class ExportStepError extends Error {
+  constructor(public step: string, public cause: unknown) {
+    super(`${step}: ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
+}
+
 async function createPlaylist(input: PlaylistInput): Promise<CreatedPlaylist> {
   const playlist = await siteSpotifyFetch<{ id: string; external_urls?: { spotify?: string } }>('/me/playlists', {
     method: 'POST',
     // Public, so the visitor can open the link and save it.
     body: JSON.stringify({ name: input.name, description: DESCRIPTION, public: true }),
-  });
+  }).catch((err) => { throw new ExportStepError('creating the playlist', err); });
   const playlistId = playlist.id;
   const playlistUrl = playlist.external_urls?.spotify ?? `https://open.spotify.com/playlist/${playlistId}`;
 
   let addedCount = 0;
-  for (let i = 0; i < input.trackUris.length; i += 100) {
-    const batch = input.trackUris.slice(i, i + 100);
-    await siteSpotifyFetch(`/playlists/${playlistId}/items`, { method: 'POST', body: JSON.stringify({ uris: batch }) });
-    addedCount += batch.length;
+  try {
+    for (let i = 0; i < input.trackUris.length; i += 100) {
+      const batch = input.trackUris.slice(i, i + 100);
+      await siteSpotifyFetch(`/playlists/${playlistId}/items`, { method: 'POST', body: JSON.stringify({ uris: batch }) });
+      addedCount += batch.length;
+    }
+  } catch (err) {
+    // Don't leave an empty playlist behind on the site account. Spotify has no
+    // delete: removing it from the account's library is how a playlist goes.
+    await siteSpotifyFetch(`/me/library?uris=${encodeURIComponent(`spotify:playlist:${playlistId}`)}`, { method: 'DELETE' })
+      .catch(cleanupErr => console.warn('Could not remove empty playlist', playlistId, cleanupErr));
+    throw new ExportStepError('adding tracks', err);
   }
 
   // Best effort: without it Spotify shows its own collage cover.
@@ -145,11 +160,15 @@ export default defineEventHandler(async (event) => {
     try {
       results.push(await createPlaylist(input));
     } catch (err) {
-      console.error('Spotify export failed:', err);
-      const status = err instanceof SpotifyApiError ? err.status : 0;
+      console.error('Spotify export failed:', err instanceof Error ? err.message : err);
+      const step = err instanceof ExportStepError ? err.step : 'exporting';
+      const cause = err instanceof ExportStepError ? err.cause : err;
+      const status = cause instanceof SpotifyApiError ? cause.status : 0;
       results.push({
         status: 'failed',
-        error: status === 429 ? 'Spotify is busy right now. Try again in a minute.' : 'Spotify could not create this playlist. Try again later.',
+        error: status === 429
+          ? 'Spotify is busy right now. Try again in a minute.'
+          : `Spotify refused ${step}${status ? ` (error ${status})` : ''}. Try again later.`,
       });
     }
   }

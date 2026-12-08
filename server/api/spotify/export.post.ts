@@ -111,12 +111,17 @@ async function supabaseRpc<T>(sb: SupabaseContext, fn: string, args: Record<stri
       // 404 here usually means the SQL from SUPABASE_SETUP.md step 3k hasn't been run.
       const detail = await res.text().catch(() => '');
       console.warn(`Supabase ${fn} failed (${res.status}): ${detail.slice(0, 300)}`);
+      reportServerMessage(`Supabase ${fn} failed (${res.status})`, {
+        area: 'spotify-export',
+        extra: { fn, status: res.status, detail: detail.slice(0, 300), hint: res.status === 404 ? 'Run SUPABASE_SETUP.md step 3k' : undefined },
+      });
       return null;
     }
     const text = await res.text();
     return text ? JSON.parse(text) as T : null;
   } catch (err) {
     console.warn(`Supabase ${fn} failed:`, err);
+    reportServerError(err, { area: 'spotify-export', level: 'warning', extra: { fn } });
     return null;
   }
 }
@@ -181,7 +186,10 @@ async function createPlaylist(input: PlaylistInput): Promise<CreatedPlaylist> {
     // Don't leave an empty playlist behind on the site account. Spotify has no
     // delete: removing it from the account's library is how a playlist goes.
     await siteSpotifyFetch(`/me/library?uris=${encodeURIComponent(`spotify:playlist:${playlistId}`)}`, { method: 'DELETE' })
-      .catch(cleanupErr => console.warn('Could not remove empty playlist', playlistId, cleanupErr));
+      .catch((cleanupErr) => {
+        console.warn('Could not remove empty playlist', playlistId, cleanupErr);
+        reportServerError(cleanupErr, { area: 'spotify-export', level: 'warning', extra: { step: 'removing empty playlist', playlistId } });
+      });
     throw new ExportStepError('adding tracks', err);
   }
 
@@ -199,6 +207,7 @@ async function createPlaylist(input: PlaylistInput): Promise<CreatedPlaylist> {
     } catch (err) {
       coverError = err instanceof Error ? err.message : 'Could not set playlist cover.';
       console.warn('Spotify playlist cover not set:', coverError);
+      reportServerError(err, { area: 'spotify-export', level: 'warning', extra: { step: 'setting the cover', playlistId } });
     }
   }
 
@@ -238,6 +247,13 @@ export default defineEventHandler(async (event) => {
       const step = err instanceof ExportStepError ? err.step : 'exporting';
       const cause = err instanceof ExportStepError ? err.cause : err;
       const status = cause instanceof SpotifyApiError ? cause.status : 0;
+      // The visitor gets a friendly message inside a 200, so without this the
+      // failure never reaches Sentry (that's how the 403s went unnoticed).
+      reportServerError(err, {
+        area: 'spotify-export',
+        level: status === 429 ? 'warning' : 'error',
+        extra: { step, spotifyStatus: status || undefined, trackCount: input.trackUris.length },
+      });
       results.push({
         status: 'failed',
         error: status === 429
@@ -247,6 +263,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  void warnIfNearPlaylistCap();
+  // Runs after the response where the platform allows it; flushes its own report.
+  event.waitUntil(warnIfNearPlaylistCap().then(flushSentry));
+  await flushSentry();
   return { playlists: results };
 });

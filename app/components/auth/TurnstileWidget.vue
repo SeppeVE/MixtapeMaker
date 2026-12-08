@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportMessage } from '~/utils/reportError';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRuntimeConfig } from '#app';
 
@@ -48,7 +49,12 @@ onMounted(async () => {
     sitekey: siteKey,
     callback: (token) => emit('verify', token),
     'expired-callback': () => emit('expire'),
-    'error-callback': () => emit('error'),
+    'error-callback': (code?: string | number) => {
+      // Turnstile error codes point at a bad site key, a blocked domain or a
+      // browser problem; any of them stops people from signing up.
+      reportMessage(`Turnstile error ${code ?? 'unknown'}`, { area: 'auth', extra: { action: 'captcha', code } });
+      emit('error');
+    },
   });
 });
 

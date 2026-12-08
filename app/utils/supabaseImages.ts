@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { JCardContent } from '../types';
+import { reportError } from '~/utils/reportError';
 
 const BUCKET = 'jcard-images';
 const THUMB_MAX_DIMENSION = 600;
@@ -21,7 +22,11 @@ export async function uploadJCardImage(file: File, userId: string, type: 'cover'
   const base = `${type}-${Date.now()}`;
   const path = `${userId}/${cardId ?? 'tmp'}/${base}.${ext}`;
   const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
-  if (error) return { url: await inlineFallback(file) };
+  if (error) {
+    // Still works for the user, but the image ends up inline in the card row.
+    reportError(error, { area: 'jcard-image-upload', level: 'warning', extra: { fallback: 'inline', type, size: file.size } });
+    return { url: await inlineFallback(file) };
+  }
   const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
 
   const thumbUrl = await uploadThumbnail(file, userId, cardId, base);

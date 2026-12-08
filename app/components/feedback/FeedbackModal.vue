@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { computed, ref, watch } from 'vue';
 import { useUiStore } from '~/stores/ui';
 import { useAuthStore } from '~/stores/auth';
@@ -83,6 +84,9 @@ async function handleSubmit() {
     ui.showToast('Thanks! Your feedback helps shape what we build next.', 'success');
     setTimeout(close, 1200);
   } catch (err) {
+    // Feedback is how users tell us something is broken, so a broken form
+    // would otherwise hide every other problem too.
+    if (!isRateLimitError(err)) reportError(err, { area: 'feedback' });
     error.value = isRateLimitError(err)
       ? "You've already sent feedback recently — thanks! Please wait a bit before sending more."
       : "Couldn't send your feedback — please try again.";

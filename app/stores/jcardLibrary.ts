@@ -8,6 +8,7 @@ import { loadJCardsFromLocal, deleteJCardFromLocal, saveJCardToLocal } from '~/u
 import { listJCards, upsertJCard, deleteJCard, toggleJCardPublic } from '~/utils/jcardDatabase';
 import { deleteAllJCardImages } from '~/utils/supabaseImages';
 import { containsProfanity, PROFANITY_MESSAGE } from '~/utils/profanity';
+import { reportError } from '~/utils/reportError';
 
 export type StorageStatus = 'local' | 'cloud' | 'synced';
 
@@ -40,7 +41,8 @@ export const useJCardLibraryStore = defineStore('jcardLibrary', () => {
         }
         merged.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
         allCards.value = merged;
-      } catch {
+      } catch (err) {
+        reportError(err, { area: 'jcard-load' });
         error.value = 'Failed to load cloud cards — showing local only';
         allCards.value = local;
       } finally {
@@ -78,7 +80,8 @@ export const useJCardLibraryStore = defineStore('jcardLibrary', () => {
       localCards.value = [...localCards.value.filter((c) => c.id !== card.id), synced];
       trackEvent('jcard_saved');
       ui.showToast('Card saved to cloud ☁', 'success');
-    } catch {
+    } catch (err) {
+      reportError(err, { area: 'jcard-save' });
       ui.showToast('Upload failed', 'error');
     } finally {
       const ids = new Set(uploadingIds.value);
@@ -100,7 +103,8 @@ export const useJCardLibraryStore = defineStore('jcardLibrary', () => {
       cloudIds.delete(card.id);
       cloudCardIds.value = cloudIds;
       ui.showToast('Card deleted', 'info');
-    } catch {
+    } catch (err) {
+      reportError(err, { area: 'jcard-delete' });
       ui.showToast('Failed to delete', 'error');
     }
   }
@@ -128,7 +132,8 @@ export const useJCardLibraryStore = defineStore('jcardLibrary', () => {
     try {
       await toggleJCardPublic(card.id, next);
       ui.showToast(next ? 'J-card is now public' : 'J-card is now private', 'success');
-    } catch {
+    } catch (err) {
+      reportError(err, { area: 'jcard-visibility' });
       apply(!next);
       ui.showToast('Failed to update visibility', 'error');
     }

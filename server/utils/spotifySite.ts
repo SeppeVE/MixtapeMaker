@@ -51,6 +51,10 @@ export async function getSiteAccessToken(): Promise<string> {
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     console.error(`Spotify site account token refresh failed (${res.status}): ${detail}`);
+    // The 502 below reaches Sentry too, but this keeps Spotify's own reason with it.
+    reportServerMessage(`Spotify site account token refresh failed (${res.status})`, {
+      area: 'spotify-site-account', level: 'error', extra: { status: res.status, detail: detail.slice(0, 300) },
+    });
     throw createError({ statusCode: 502, statusMessage: 'Could not reach Spotify. Try again later.' });
   }
 
@@ -58,6 +62,10 @@ export async function getSiteAccessToken(): Promise<string> {
   if (data.refresh_token && data.refresh_token !== refreshToken) {
     currentRefreshToken = data.refresh_token;
     console.warn('Spotify issued a new refresh token for the site account. Update SPOTIFY_SITE_REFRESH_TOKEN if refreshes start failing.');
+    reportServerMessage('Spotify issued a new refresh token for the site account', {
+      area: 'spotify-site-account',
+      extra: { action: 'Run scripts/spotify-site-token.mjs and update SPOTIFY_SITE_REFRESH_TOKEN in Vercel if exports start failing' },
+    });
   }
   cachedToken = data.access_token;
   tokenExpiry = Date.now() + data.expires_in * 1000 - 60_000;
@@ -107,8 +115,12 @@ export async function warnIfNearPlaylistCap(): Promise<void> {
     const page = await siteSpotifyFetch<{ total: number }>('/me/playlists?limit=1');
     if (page.total >= PLAYLIST_WARN_THRESHOLD) {
       console.warn(`Spotify site account holds ${page.total} playlists (cap is about 10,000). Time to switch exports to a new account.`);
+      reportServerMessage('Spotify site account is near the playlist cap', {
+        area: 'spotify-site-account', extra: { playlists: page.total, threshold: PLAYLIST_WARN_THRESHOLD },
+      });
     }
   } catch (err) {
     console.warn('Could not count site account playlists:', err);
+    reportServerError(err, { area: 'spotify-site-account', level: 'warning', extra: { step: 'counting playlists' } });
   }
 }

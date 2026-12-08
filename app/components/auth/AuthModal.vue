@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, useTemplateRef } from 'vue';
 import { useRuntimeConfig } from '#app';
 import { useUiStore } from '~/stores/ui';
@@ -97,7 +98,8 @@ async function handleSubmit() {
       trackEvent('signed_in', { method: 'email' });
       close();
     }
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'auth', extra: { action: isSignUp.value ? 'sign-up' : 'sign-in' } });
     error.value = 'An unexpected error occurred';
   } finally {
     loading.value = false;
@@ -120,7 +122,8 @@ async function handleGoogleSignIn() {
       trackEvent('signed_in', { method: 'google' });
     }
     // On success the browser redirects, so no need to close.
-  } catch {
+  } catch (err) {
+    reportError(err, { area: 'auth', extra: { action: 'google' } });
     error.value = 'An unexpected error occurred';
     loading.value = false;
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, computed, onMounted } from 'vue';
 import type { Mixtape } from '~/types';
 import { useUiStore } from '~/stores/ui';
@@ -122,6 +123,9 @@ async function handleClick() {
       ui.openAuth('Sign in to export this tape as a Spotify playlist.');
       return;
     }
+    // Server-side failures are reported by the API too; this catches the ones
+    // that never got that far (network, bad request, cover rendering).
+    reportError(err, { area: 'spotify-export-client', level: 'warning' });
     error.value = err instanceof Error ? err.message : 'Export failed';
     state.value = 'error';
   }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reportError } from '~/utils/reportError';
 import { ref, computed } from 'vue';
 import type { JCard, Mixtape } from '~/types';
 import { useJCardLibraryStore } from '~/stores/jcardLibrary';
@@ -58,6 +59,7 @@ async function handlePrint(card: JCard) {
     ui.showToast('J-card PDF downloaded', 'success');
   } catch (e) {
     console.error(e);
+    reportError(e, { area: 'jcard-pdf' });
     ui.showToast('Could not generate the PDF — please try again', 'error');
   } finally {
     const ids = new Set(exportingIds.value);

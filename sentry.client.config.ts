@@ -6,6 +6,18 @@ import { useRuntimeConfig } from '#imports';
 
 const config = useRuntimeConfig();
 
+// Last line of defence against PII: strip anything that looks like an email
+// address from error messages before an event leaves. Default PII (IP,
+// cookies) is already off because sendDefaultPii isn't set.
+const EMAIL = /[^\s@<>"'()]+@[^\s@<>"'()]+\.[a-z]{2,}/gi;
+function scrubEvent<T extends { message?: string; exception?: { values?: { value?: string }[] } }>(event: T): T {
+  if (event.message) event.message = event.message.replace(EMAIL, '[email]');
+  for (const ex of event.exception?.values ?? []) {
+    if (ex.value) ex.value = ex.value.replace(EMAIL, '[email]');
+  }
+  return event;
+}
+
 Sentry.init({
   dsn: config.public.sentry.dsn,
   environment: config.public.sentry.environment || undefined,
@@ -23,6 +35,7 @@ Sentry.init({
 
   // No performance tracing yet; bump this once we want it.
   tracesSampleRate: 0,
+  beforeSend: scrubEvent,
 
   // Replay sampling. Every session that hits an error is recorded (the
   // buffer holds the last ~60s before the error), plus a 10% sample of

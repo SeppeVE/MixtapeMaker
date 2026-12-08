@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
+import { isSpotifyExportEnabled } from '~/utils/spotifyAuth';
 import type { Mixtape, Profile, JCard } from '~/types';
 import { useCopyToLibrary } from '~/composables/useCopyToLibrary';
 import IconCassette from '~icons/ph/cassette-tape';
@@ -23,6 +24,7 @@ const props = withDefaults(defineProps<{
 });
 
 const router = useRouter();
+const spotifyExportEnabled = isSpotifyExportEnabled();
 
 function goBack() {
   if (window.history.state?.back) {
@@ -76,7 +78,7 @@ function handleCopy() {
             <CassetteSVG :title="mixtape.title" side="A" :float="false" />
           </div>
 
-          <div class="mxd-export">
+          <div v-if="spotifyExportEnabled" class="mxd-export">
             <ExportToSpotify :mixtape="mixtape" />
           </div>
 

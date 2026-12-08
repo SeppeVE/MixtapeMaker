@@ -3,6 +3,7 @@ import { ref, computed, nextTick } from 'vue';
 import type { Mixtape, CassetteLength } from '~/types';
 import { formatTime, calculateTotalDuration } from '~/utils/timeUtils';
 import { isMixtapeUntitled } from '~/utils/mixtapeTitle';
+import { isSpotifyExportEnabled } from '~/utils/spotifyAuth';
 import IconSave from '~icons/material-symbols/save-rounded';
 
 const props = defineProps<{
@@ -28,6 +29,7 @@ function getSideStatus(totalDur: number, maxDur: number) {
   return { color: '#4a7c5e', label: `${pct}%` };
 }
 
+const spotifyExportEnabled = isSpotifyExportEnabled();
 const editingTitle = ref(false);
 const titleText = ref(props.mixtape.title);
 const editingFor = ref(false);
@@ -199,7 +201,7 @@ function saveFor() {
           <span class="action-btn-icon">▧</span>
           Create j-card
         </button>
-        <ExportToSpotify :mixtape="mixtape" />
+        <ExportToSpotify v-if="spotifyExportEnabled" :mixtape="mixtape" />
         <div class="action-btn-divider" />
         <button class="btn action-btn action-btn-secondary" @click="emit('newMixtape')">
           <span class="action-btn-icon">+</span>

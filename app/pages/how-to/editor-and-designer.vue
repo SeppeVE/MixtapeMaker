@@ -37,7 +37,6 @@ const SAVE_ACTIONS = [
   { title: 'Save to cloud', body: 'Stores the tape in your account so it shows up in your Library on any device. Needs a sign-in and a title.' },
   { title: 'Make public', body: 'Lists the tape on Explore and your profile. Save it to the cloud first. An unedited copy of someone else\'s tape stays private until you change it.' },
   { title: 'Create j-card', body: 'Opens the designer with a new card already filled in from this tape.' },
-  { title: 'Export to Spotify', body: 'Link your Spotify account once, then create one playlist or separate Side A and Side B playlists. Tracks Spotify can\'t find are skipped and counted.' },
   { title: 'New Mixtape', body: 'Starts an empty tape. Save the current one first if you want to keep it.' },
 ];
 
@@ -88,7 +87,7 @@ useHead({
           { '@type': 'HowToStep', name: 'Name the tape and pick its length', text: 'Open the editor, click the title to rename it, and choose a tape length from C30 to C120 in the Preview panel.' },
           { '@type': 'HowToStep', name: 'Search Spotify and add tracks', text: 'Search for a song or artist and press A or B on a result to add it to that side.' },
           { '@type': 'HowToStep', name: 'Arrange both sides', text: 'Drag to reorder, move tracks between sides, shuffle or remove them until each side fits the tape length.' },
-          { '@type': 'HowToStep', name: 'Save, share and export', text: 'Save to the cloud, make the tape public, or export it to Spotify as one playlist or one per side.' },
+          { '@type': 'HowToStep', name: 'Save and share', text: 'Save to the cloud or make the tape public.' },
           { '@type': 'HowToStep', name: 'Open the J-card designer', text: 'Press "Create j-card" to start a card filled in from the tape. Without a tape, a new card opens with a random ready-made design.' },
           { '@type': 'HowToStep', name: 'Design the card', text: 'Set the number of panels, then edit the cover, spine, back panel, background and fonts.' },
           { '@type': 'HowToStep', name: 'Export and print', text: 'Choose A4, US Letter or a custom page, export the PDF and print it at 100% on card stock.' },
@@ -213,7 +212,7 @@ useHead({
         <section class="gd-section gd-step">
           <div class="gd-step-head">
             <div class="gd-step-badge">04</div>
-            <h3 class="gd-h3">Save, share and export</h3>
+            <h3 class="gd-h3">Save and share</h3>
           </div>
           <p class="gd-p">
             Everything you do is kept in this browser as you go. The <strong>Actions</strong> panel takes it further:

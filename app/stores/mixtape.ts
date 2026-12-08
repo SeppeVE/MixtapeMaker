@@ -77,6 +77,12 @@ export const useMixtapeStore = defineStore('mixtape', () => {
   }
   trackCopySignature(mixtape.value);
 
+  // Signature of the tape as the cloud last saw it, so an edit that's undone by
+  // hand (or a no-op re-send of the same songs) leaves the tape clean. Null for
+  // a tape the cloud doesn't have, or after a reload, when only the persisted
+  // dirty flag is known.
+  let cloudSignature: string | null = null;
+
   // Client-only: hydrate from localStorage and persist on change.
   if (import.meta.client) {
     const stored = loadMixtapeFromLocal();
@@ -106,7 +112,7 @@ export const useMixtapeStore = defineStore('mixtape', () => {
     const next: Mixtape = { ...mixtape.value, ...patch, updatedAt: new Date().toISOString() };
     if (copySignature !== null) next.isCopy = contentSignature(next) === copySignature;
     mixtape.value = next;
-    dirty.value = true;
+    dirty.value = cloudSignature === null || contentSignature(next) !== cloudSignature;
   }
 
   // Returns whether the mixtape was actually saved, so callers can react to a
@@ -135,12 +141,14 @@ export const useMixtapeStore = defineStore('mixtape', () => {
       if (mixtape.value === sent) {
         mixtape.value = saved;
         trackCopySignature(mixtape.value);
+        cloudSignature = contentSignature(saved);
         dirty.value = false;
       } else if (mixtape.value.id === sent.id) {
         // Edited while the save was in flight: keep those edits (they're not
         // in the cloud yet, so the tape stays unsaved) but adopt the cloud id,
         // so the next save updates this row instead of starting another.
         mixtape.value = { ...mixtape.value, id: saved.id, userId: saved.userId };
+        cloudSignature = contentSignature(sent);
       }
       // Otherwise another tape was opened meanwhile; leave it alone.
       ui.showToast('Mixtape saved to cloud', 'success');
@@ -157,6 +165,7 @@ export const useMixtapeStore = defineStore('mixtape', () => {
   function newMixtape() {
     mixtape.value = blankMixtape();
     trackCopySignature(mixtape.value);
+    cloudSignature = null;
     dirty.value = false;
     navigateTo('/mixtape');
     ui.showToast('New mixtape created', 'success');
@@ -165,8 +174,13 @@ export const useMixtapeStore = defineStore('mixtape', () => {
   function loadMixtape(loaded: Mixtape) {
     mixtape.value = loaded;
     trackCopySignature(mixtape.value);
-    // A cloud tape starts clean; a local draft or a fresh copy from Explore isn't in the cloud yet.
-    dirty.value = !isCloudId(loaded.id) || loaded.isCopy === true;
+    // A cloud tape starts clean, even an unedited copy saved from Explore (its
+    // isCopy flag only means "matches its source", not "unsaved"). A local
+    // draft, including a fresh copy that hasn't been saved yet, isn't in the
+    // cloud, so it starts unsaved.
+    const inCloud = isCloudId(loaded.id);
+    cloudSignature = inCloud ? contentSignature(loaded) : null;
+    dirty.value = !inCloud;
     navigateTo('/mixtape');
     ui.showToast('Mixtape loaded', 'success');
   }

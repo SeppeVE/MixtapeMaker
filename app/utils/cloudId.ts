@@ -10,6 +10,15 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 /** A cloud-saved row always has a UUID id. */
 export const isCloudId = (id: string): boolean => UUID_RE.test(id);
 
+/**
+ * Whether a mixtape is saved in the cloud. Not the same as isCloudId: tapes
+ * saved before ids became UUIDs keep their old timestamp id in the cloud, so
+ * the owner set by the database (userId) counts too. Local drafts and fresh
+ * copies have no userId until their first save.
+ */
+export const isMixtapeInCloud = (m: { id: string; userId?: string | null }): boolean =>
+  isCloudId(m.id) || !!m.userId;
+
 // 32-bit FNV-1a, used four times with different seeds to build 128 bits.
 function fnv1a32(str: string, seed: number): number {
   let hash = seed >>> 0;

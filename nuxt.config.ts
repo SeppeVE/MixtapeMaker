@@ -55,6 +55,10 @@ export default defineNuxtConfig({
       supabaseUrl: '',       // NUXT_PUBLIC_SUPABASE_URL
       supabaseAnonKey: '',   // NUXT_PUBLIC_SUPABASE_ANON_KEY
       spotifyClientId: '',   // NUXT_PUBLIC_SPOTIFY_CLIENT_ID
+      // Spotify export (playlist creation) is off while the Spotify app is in Development
+      // Mode, where only allowlisted accounts can use it. Set NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED=true
+      // to show the export button again.
+      spotifyExportEnabled: false,
       turnstileSiteKey: '',  // NUXT_PUBLIC_TURNSTILE_SITE_KEY
       umami: {
         scriptUrl: '',       // NUXT_PUBLIC_UMAMI_SCRIPT_URL (e.g. https://<umami-host>/script.js)

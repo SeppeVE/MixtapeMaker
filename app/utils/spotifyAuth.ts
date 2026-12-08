@@ -5,6 +5,10 @@ const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 export function getSpotifyClientId(): string {
   return (useRuntimeConfig().public.spotifyClientId as string) || '';
 }
+/** Whether the Spotify playlist export is shown (NUXT_PUBLIC_SPOTIFY_EXPORT_ENABLED). */
+export function isSpotifyExportEnabled(): boolean {
+  return Boolean(useRuntimeConfig().public.spotifyExportEnabled);
+}
 const SCOPES = 'playlist-modify-private playlist-modify-public user-read-private ugc-image-upload';
 const STORAGE_KEY = 'spotify_tokens';
 const VERIFIER_KEY = 'spotify_code_verifier';

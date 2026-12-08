@@ -27,7 +27,7 @@ const CONTENT: Record<'mixtape' | 'designer', {
       { title: 'Pick a tape length', body: 'Choose C30, C45, C60, C90, C100 or C120. Each side gets half: a C60 gives you 30 minutes on Side A and 30 on Side B.' },
       { title: 'Add songs from Spotify', body: 'Search by song or artist and add a result to Side A or Side B. Searching needs no Spotify account.' },
       { title: 'Balance the sides', body: 'Drag songs into order, move one to the other side, or shuffle a side. A side that runs over shows by how much, and one with a lot of dead air left at the end gets flagged too.' },
-      { title: 'Keep it, share it, play it', body: 'Save the tape to your account, make it public on Explore, export it as a Spotify playlist, or start a matching J-card with one click.' },
+      { title: 'Keep it, share it, play it', body: 'Save the tape to your account, make it public on Explore, or start a matching J-card with one click.' },
     ],
     faqs: [
       { q: 'How many songs fit on a 60-minute cassette?', a: 'Usually 14 to 16, at three and a half to four minutes a song, split over two 30-minute sides. Long songs bring that down fast, which is why the editor counts real track lengths instead of songs.' },

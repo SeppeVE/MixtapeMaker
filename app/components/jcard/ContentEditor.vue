@@ -4,7 +4,6 @@ import { useEditor, EditorContent } from '@tiptap/vue-3';
 import { Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
-import Underline from '@tiptap/extension-underline';
 import { TextStyle, Color, FontSize, FontFamily } from '@tiptap/extension-text-style';
 import { CURATED_FONTS } from '~/utils/fontManager';
 
@@ -112,7 +111,6 @@ const editor = useEditor({
   extensions: [
     StarterKit,
     EnterAsBr,
-    Underline,
     TextStyle,
     Color,
     FontSize,
@@ -170,6 +168,21 @@ function toHex(c: string): string {
   return /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000';
 }
 
+// Every toolbar command starts here instead of `editor.chain().focus()`.
+// TipTap's focus() command focuses the DOM synchronously on Safari, iOS and
+// Android while the chain's transaction is still being built. That fires
+// ProseMirror's focus event, which dispatches its own transaction, and when
+// the content was loaded without a trailing paragraph (lists, headings) the
+// trailing-node plugin appends one on that first transaction. The chain's
+// transaction then no longer matches the document and ProseMirror throws
+// "Applying a mismatched transaction". Focusing first, before the chain
+// reads the state, lets that focus transaction finish on its own.
+function cmd() {
+  const ed = editor.value!;
+  if (!ed.view.hasFocus()) ed.view.focus();
+  return ed.chain().focus();
+}
+
 // No .focus() here: moving focus back into the editor while the native
 // picker is open closes it after the first change. The editor keeps its
 // selection while blurred, so the colour still lands on the selected text.
@@ -178,19 +191,19 @@ function applyCustomColor(e: Event) {
 }
 
 function setFamily(v: string) {
-  const chain = editor.value!.chain().focus() as any;
+  const chain = cmd() as any;
   v ? chain.setFontFamily('"' + v + '"').run() : chain.unsetFontFamily().run();
 }
 function setSize(v: string) {
-  const chain = editor.value!.chain().focus() as any;
+  const chain = cmd() as any;
   v ? chain.setFontSize(v + 'px').run() : chain.unsetFontSize().run();
 }
 function setLetterSpacing(v: string) {
-  const chain = editor.value!.chain().focus() as any;
+  const chain = cmd() as any;
   v ? chain.setLetterSpacing(v).run() : chain.unsetLetterSpacing().run();
 }
 function setLineHeight(v: string) {
-  const chain = editor.value!.chain().focus() as any;
+  const chain = cmd() as any;
   v ? chain.setLineHeight(v).run() : chain.unsetLineHeight().run();
 }
 </script>
@@ -199,16 +212,16 @@ function setLineHeight(v: string) {
   <div v-if="editor" class="ce-root">
     <div class="ce-toolbar">
       <!-- Basic markup controls -->
-      <button type="button" :class="`ce-btn ce-bold${editor.isActive('bold') ? ' active' : ''}`" title="Bold" @mousedown.prevent="editor.chain().focus().toggleBold().run()">B</button>
-      <button type="button" :class="`ce-btn ce-italic${editor.isActive('italic') ? ' active' : ''}`" title="Italic" @mousedown.prevent="editor.chain().focus().toggleItalic().run()">I</button>
-      <button type="button" :class="`ce-btn ce-ul${editor.isActive('underline') ? ' active' : ''}`" title="Underline" @mousedown.prevent="editor.chain().focus().toggleUnderline().run()">U</button>
+      <button type="button" :class="`ce-btn ce-bold${editor.isActive('bold') ? ' active' : ''}`" title="Bold" @mousedown.prevent="cmd().toggleBold().run()">B</button>
+      <button type="button" :class="`ce-btn ce-italic${editor.isActive('italic') ? ' active' : ''}`" title="Italic" @mousedown.prevent="cmd().toggleItalic().run()">I</button>
+      <button type="button" :class="`ce-btn ce-ul${editor.isActive('underline') ? ' active' : ''}`" title="Underline" @mousedown.prevent="cmd().toggleUnderline().run()">U</button>
       <span class="ce-sep" />
-      <button type="button" :class="`ce-btn${editor.isActive('bulletList') ? ' active' : ''}`" title="Bullet list" @mousedown.prevent="editor.chain().focus().toggleBulletList().run()">•</button>
-      <button type="button" :class="`ce-btn${editor.isActive('orderedList') ? ' active' : ''}`" title="Ordered list" @mousedown.prevent="editor.chain().focus().toggleOrderedList().run()">1.</button>
+      <button type="button" :class="`ce-btn${editor.isActive('bulletList') ? ' active' : ''}`" title="Bullet list" @mousedown.prevent="cmd().toggleBulletList().run()">•</button>
+      <button type="button" :class="`ce-btn${editor.isActive('orderedList') ? ' active' : ''}`" title="Ordered list" @mousedown.prevent="cmd().toggleOrderedList().run()">1.</button>
       <span class="ce-sep" />
-      <button type="button" :class="`ce-btn${editor.isActive({ textAlign: 'left' }) ? ' active' : ''}`" title="Align left" @mousedown.prevent="editor.chain().focus().setTextAlign('left').run()">⬅</button>
-      <button type="button" :class="`ce-btn${editor.isActive({ textAlign: 'center' }) ? ' active' : ''}`" title="Center" @mousedown.prevent="editor.chain().focus().setTextAlign('center').run()">☰</button>
-      <button type="button" :class="`ce-btn${editor.isActive({ textAlign: 'right' }) ? ' active' : ''}`" title="Align right" @mousedown.prevent="editor.chain().focus().setTextAlign('right').run()">➡</button>
+      <button type="button" :class="`ce-btn${editor.isActive({ textAlign: 'left' }) ? ' active' : ''}`" title="Align left" @mousedown.prevent="cmd().setTextAlign('left').run()">⬅</button>
+      <button type="button" :class="`ce-btn${editor.isActive({ textAlign: 'center' }) ? ' active' : ''}`" title="Center" @mousedown.prevent="cmd().setTextAlign('center').run()">☰</button>
+      <button type="button" :class="`ce-btn${editor.isActive({ textAlign: 'right' }) ? ' active' : ''}`" title="Align right" @mousedown.prevent="cmd().setTextAlign('right').run()">➡</button>
       <span class="ce-sep" />
 
       <!-- Font family controls with custom uploaded fonts -->
@@ -248,7 +261,7 @@ function setLineHeight(v: string) {
           :class="`ce-swatch${currentColor() === c ? ' active' : ''}`"
           :style="{ background: c }"
           :title="c"
-          @mousedown.prevent="editor.chain().focus().setColor(c).run()"
+          @mousedown.prevent="cmd().setColor(c).run()"
         />
         <!-- The real <input type="color"> covers the swatch, so the click that
              opens the picker is the user's own. Opening it with .click() from a

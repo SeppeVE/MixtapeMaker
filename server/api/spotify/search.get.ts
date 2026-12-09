@@ -13,6 +13,12 @@ const SPOTIFY_SEARCH_URL = 'https://api.spotify.com/v1/search';
 const RATE_LIMIT = 20;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
+// Spotify sometimes answers a search with a 502/503 that succeeds a moment
+// later, so a failed search is retried twice before giving up.
+const RETRY_DELAYS_MS = [300, 900];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 let cachedToken: string | null = null;
 let tokenExpiry = 0;
 
@@ -49,13 +55,50 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing or empty query parameter: q' });
   }
 
-  const token = await getAccessToken();
-  const res = await fetch(
-    `${SPOTIFY_SEARCH_URL}?q=${encodeURIComponent(q)}&type=track&limit=5`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  if (!res.ok) {
-    throw createError({ statusCode: 502, statusMessage: `Spotify search failed: ${res.status}` });
+  const url = `${SPOTIFY_SEARCH_URL}?q=${encodeURIComponent(q)}&type=track&limit=5`;
+  let res: Response | null = null;
+  let lastStatus = 0;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]!);
+    try {
+      res = await fetch(url, { headers: { Authorization: `Bearer ${await getAccessToken()}` } });
+    } catch (err) {
+      // Missing credentials is our config bug, not Spotify's: let it through.
+      if ((err as { statusCode?: number }).statusCode === 500) throw err;
+      // Spotify unreachable, or the token request failed: retry like a 5xx.
+      res = null;
+      lastStatus = 0;
+      continue;
+    }
+    if (res.ok) return res.json();
+    lastStatus = res.status;
+    // The cached app token was revoked or expired early: fetch a new one.
+    if (res.status === 401) cachedToken = null;
+    else if (res.status < 500) break;
   }
-  return res.json();
+
+  // Spotify's own rate limit: pass it on so the client shows "wait a moment".
+  if (lastStatus === 429) {
+    const retryAfter = res?.headers.get('retry-after');
+    if (retryAfter) setResponseHeader(event, 'Retry-After', retryAfter);
+    throw createError({ statusCode: 429, statusMessage: 'Spotify rate limit reached' });
+  }
+
+  // Any other 4xx (bad request, a 401 that a fresh token didn't fix) points
+  // at our side, so it stays a real error in Sentry.
+  if (lastStatus >= 400 && lastStatus < 500) {
+    throw createError({ statusCode: 502, statusMessage: `Spotify search failed: ${lastStatus}` });
+  }
+
+  // Spotify is down or flaky (502/503/504 even after retrying). That's not a
+  // bug in this app, so answer with a plain 503 body instead of throwing:
+  // a thrown 5xx would open a new Sentry error for every search during an
+  // outage. One warning per failure still shows up, grouped, if it lasts.
+  reportServerMessage('Spotify search unavailable', {
+    area: 'spotify-search',
+    extra: { status: lastStatus || 'network-error' },
+  });
+  await flushSentry();
+  setResponseStatus(event, 503);
+  return { error: 'Spotify search is unavailable right now' };
 });

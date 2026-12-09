@@ -21,6 +21,9 @@ export const searchSpotify = async (query: string): Promise<Song[]> => {
     if (response.status === 429) {
       throw new Error('Too many searches — please wait a moment and try again.');
     }
+    if (response.status === 503) {
+      throw new Error('Spotify is not responding right now. Please try again in a moment.');
+    }
     throw new Error('Spotify search failed');
   }
 

@@ -17,7 +17,14 @@ export interface UploadedJCardImage {
   thumbUrl?: string;
 }
 
-export async function uploadJCardImage(file: File, userId: string, type: 'cover' | 'background', cardId?: string): Promise<UploadedJCardImage> {
+/**
+ * Upload an image to the signed-in user's folder. With no user there is no
+ * folder the bucket's policy lets us write to (writes are confined to
+ * `{auth.uid()}/…`), so go straight to the inline fallback instead of making a
+ * request that is bound to fail with an RLS error.
+ */
+export async function uploadJCardImage(file: File, userId: string | null | undefined, type: 'cover' | 'background', cardId?: string): Promise<UploadedJCardImage> {
+  if (!userId) return { url: await inlineFallback(file) };
   const ext = file.name.split('.').pop() ?? 'jpg';
   const base = `${type}-${Date.now()}`;
   const path = `${userId}/${cardId ?? 'tmp'}/${base}.${ext}`;

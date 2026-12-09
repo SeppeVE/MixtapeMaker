@@ -32,7 +32,7 @@ async function handleFile(file: File) {
   error.value = null;
   uploading.value = true;
   try {
-    const { url, thumbUrl } = await uploadJCardImage(file, auth.user?.id ?? 'local', props.imageType, props.cardId);
+    const { url, thumbUrl } = await uploadJCardImage(file, auth.user?.id, props.imageType, props.cardId);
     emit('change', { url, thumbUrl });
   } catch (e) {
     error.value = 'Upload failed — try again';

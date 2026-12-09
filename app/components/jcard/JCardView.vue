@@ -16,6 +16,7 @@ import { isMixtapeUntitled } from '~/utils/mixtapeTitle';
 import { registerCustomFonts } from '~/utils/fontManager';
 import { saveJCardToLocal, deleteJCardFromLocal } from '~/utils/localStorage';
 import { saveJCardById, updateJCard } from '~/utils/jcardDatabase';
+import { countSignedOutCreation } from '~/utils/anonCounter';
 import { pruneJCardImages } from '~/utils/supabaseImages';
 import { containsProfanity, PROFANITY_MESSAGE } from '~/utils/profanity';
 import IconSettings from '~icons/material-symbols/settings-rounded';
@@ -215,6 +216,9 @@ async function runSave(target: JCard, feedback: boolean): Promise<boolean> {
       // Only mark clean if no further edit was queued while the request was in flight.
       if (target === lastScheduled) cloudDirty.value = false;
       cloudOk = true;
+    } else if (localOk && !isCloudId(target.id)) {
+      // A signed-out card only ever lives in this browser; count its first save.
+      countSignedOutCreation('jcard', target.id);
     }
     report();
   } catch (e) {

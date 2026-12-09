@@ -441,7 +441,7 @@
   gap: 4px;
 }
 
-/* Site stats: three count tiles plus a per-day table with inline bars. */
+/* Site stats: count tiles (three, or five with signed-out counts) plus a per-day table with inline bars. */
 .adm-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -507,6 +507,15 @@
 .adm-daily td {
   position: relative;
   width: 33%;
+}
+.adm-daily-wide td {
+  width: 20%;
+}
+.adm-stats-note {
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--color-text-light);
+  margin: -8px 0 16px;
 }
 .adm-daily-bar {
   position: absolute;

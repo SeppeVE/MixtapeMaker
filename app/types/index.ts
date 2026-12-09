@@ -200,6 +200,20 @@ export interface SiteStatCounts {
   public?: number;
 }
 
+/** Counts of work made while signed out, from the admin_anon_stats() RPC. UTC calendar days. */
+export interface AnonStatCounts {
+  total: number;
+  today: number;
+  last7d: number;
+}
+
+export interface AnonSiteStats {
+  mixtapes: AnonStatCounts;
+  jcards: AnonStatCounts;
+  /** One entry per UTC day, newest first, same days as SiteStats.daily. */
+  daily: { day: string; mixtapes: number; jcards: number }[];
+}
+
 /** Site-wide totals shown at the top of the admin panel. */
 export interface SiteStats {
   users: SiteStatCounts;

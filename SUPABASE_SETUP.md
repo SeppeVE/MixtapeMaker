@@ -544,6 +544,104 @@ GRANT EXECUTE ON FUNCTION public.admin_stats(integer) TO authenticated;
 Copies made with "Copy to my library" count as new mixtapes / J-cards, since
 they are new rows in the user's library.
 
+### 10. Signed-out mixtapes and J-cards in the admin panel
+
+Work made while signed out stays in the browser and never reaches the tables
+above, so the admin panel counts it with a separate anonymous tally: one row
+per UTC day and kind, holding a plain number. The browser sends only the kind
+(`mixtape` or `jcard`), never an id, user or device detail, and remembers in
+localStorage what it already counted, so each creation counts once:
+
+- a mixtape counts when its first song is added while signed out;
+- a J-card counts on its first save (autosave included) while signed out.
+
+The table has RLS on and no policies, so nobody can read or edit it directly;
+`count_anon_creation()` is the only way in and does nothing for signed-in
+users. Anyone could call it by hand to inflate the number, so treat these
+counts as a trend, not an audit. Requires `is_admin()` from part 1 above.
+
+```sql
+CREATE TABLE IF NOT EXISTS public.anon_creations (
+  day   date    NOT NULL DEFAULT current_date,
+  kind  text    NOT NULL CHECK (kind IN ('mixtape', 'jcard')),
+  count integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, kind)
+);
+ALTER TABLE public.anon_creations ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.count_anon_creation(what text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NOT NULL THEN
+    RETURN; -- signed-in work is already counted from its own table
+  END IF;
+  IF what NOT IN ('mixtape', 'jcard') THEN
+    RAISE EXCEPTION 'Unknown kind' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO anon_creations AS a (day, kind, count)
+  VALUES (current_date, what, 1)
+  ON CONFLICT (day, kind) DO UPDATE SET count = a.count + 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.count_anon_creation(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.count_anon_creation(text) TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.admin_anon_stats(days integer DEFAULT 14)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  result jsonb;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Admins only' USING ERRCODE = '42501';
+  END IF;
+  days := LEAST(GREATEST(COALESCE(days, 14), 1), 90);
+
+  SELECT jsonb_build_object(
+    'mixtapes', jsonb_build_object(
+      'total',  COALESCE(sum(count) FILTER (WHERE kind = 'mixtape'), 0),
+      'today',  COALESCE(sum(count) FILTER (WHERE kind = 'mixtape' AND day = current_date), 0),
+      'last7d', COALESCE(sum(count) FILTER (WHERE kind = 'mixtape' AND day > current_date - 7), 0)
+    ),
+    'jcards', jsonb_build_object(
+      'total',  COALESCE(sum(count) FILTER (WHERE kind = 'jcard'), 0),
+      'today',  COALESCE(sum(count) FILTER (WHERE kind = 'jcard' AND day = current_date), 0),
+      'last7d', COALESCE(sum(count) FILTER (WHERE kind = 'jcard' AND day > current_date - 7), 0)
+    ),
+    'daily', (
+      SELECT jsonb_agg(jsonb_build_object(
+        'day',      d.day,
+        'mixtapes', COALESCE((SELECT count FROM anon_creations WHERE day = d.day AND kind = 'mixtape'), 0),
+        'jcards',   COALESCE((SELECT count FROM anon_creations WHERE day = d.day AND kind = 'jcard'), 0)
+      ) ORDER BY d.day DESC)
+      FROM generate_series(current_date - (days - 1), current_date, interval '1 day') AS g(ts),
+           LATERAL (SELECT g.ts::date AS day) d
+    )
+  ) INTO result
+  FROM anon_creations;
+
+  RETURN result;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_anon_stats(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_anon_stats(integer) TO authenticated;
+```
+
+Counting starts the day this is run; earlier signed-out work can't be
+recovered. "Today" and "this week" here are UTC calendar days, where the
+account tiles use rolling 24 hours / 7 days.
+
 ## Step 3g: Account Deletion
 
 Powers "Delete my account" on `/profile` (a GDPR requirement now that the

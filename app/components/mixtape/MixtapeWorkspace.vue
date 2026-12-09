@@ -7,6 +7,7 @@ import { isMixtapeInCloud } from '~/utils/cloudId';
 import { isMixtapeUntitled } from '~/utils/mixtapeTitle';
 import { useUnsavedStore } from '~/stores/unsaved';
 import { trackEvent } from '~/utils/analytics';
+import { countSignedOutCreation } from '~/utils/anonCounter';
 
 const store = useMixtapeStore();
 const router = useRouter();
@@ -48,7 +49,11 @@ function doFlip() {
 function handleAddSong(song: Song, side: Side) {
   const key = side === 'A' ? 'sideA' : 'sideB';
   // First song on an empty tape: the top of the "make a mixtape" funnel.
-  if (!mixtape.value.sideA.length && !mixtape.value.sideB.length) trackEvent('mixtape_started');
+  if (!mixtape.value.sideA.length && !mixtape.value.sideB.length) {
+    trackEvent('mixtape_started');
+    // Signed out, a tape never reaches the database, so this is where it counts.
+    countSignedOutCreation('mixtape', mixtape.value.id);
+  }
   update({ [key]: [...mixtape.value[key], song] });
   if (side !== activeSide.value) doFlip();
 }

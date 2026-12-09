@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
 import { useSeoMeta } from '#app';
-import type { AppNotification, FeedbackEntry, Profile, SiteStats } from '~/types';
+import type { AnonSiteStats, AppNotification, FeedbackEntry, Profile, SiteStats } from '~/types';
 import { useAuthStore } from '~/stores/auth';
 import { useUiStore } from '~/stores/ui';
 import { useProfileStore } from '~/stores/profile';
@@ -14,7 +14,7 @@ import {
 } from '~/utils/notificationDatabase';
 import { listFeedback, deleteFeedback } from '~/utils/feedbackDatabase';
 import { loadProfilesByIds } from '~/utils/profileDatabase';
-import { loadSiteStats } from '~/utils/statsDatabase';
+import { loadAnonStats, loadSiteStats } from '~/utils/statsDatabase';
 import IconLightbulb from '~icons/mdi/lightbulb-outline';
 import IconLock from '~icons/material-symbols/lock-rounded';
 import IconStar from '~icons/material-symbols/star-rounded';
@@ -104,13 +104,22 @@ async function removeFeedback(f: FeedbackEntry) {
 const stats = ref<SiteStats | null>(null);
 const statsLoading = ref(false);
 const statsError = ref<string | null>(null);
+// Loaded separately so the account stats still show when the signed-out
+// counter (SUPABASE_SETUP.md Step 3f part 10) isn't set up yet.
+const anonStats = ref<AnonSiteStats | null>(null);
+const anonStatsMissing = ref(false);
 
 async function loadStats() {
   if (!allowed.value) return;
   statsLoading.value = true;
   statsError.value = null;
+  const anon = loadAnonStats().then(
+    (a) => { anonStats.value = a; anonStatsMissing.value = false; },
+    () => { anonStats.value = null; anonStatsMissing.value = true; },
+  );
   try {
     stats.value = await loadSiteStats();
+    await anon;
   } catch {
     statsError.value = 'Failed to load stats — is the admin_stats() function set up?';
   } finally {
@@ -121,17 +130,37 @@ async function loadStats() {
 const statTiles = computed(() => {
   const s = stats.value;
   if (!s) return [];
-  return [
-    { label: 'Users', counts: s.users },
-    { label: 'Mixtapes', counts: s.mixtapes },
-    { label: 'J-cards', counts: s.jcards },
+  const delta = (c: { last24h: number; last7d: number }) => `+${c.last24h} today · +${c.last7d} this week`;
+  const tiles = [
+    { label: 'Users', total: s.users.total, delta: delta(s.users), public: s.users.public },
+    { label: 'Mixtapes', total: s.mixtapes.total, delta: delta(s.mixtapes), public: s.mixtapes.public },
+    { label: 'J-cards', total: s.jcards.total, delta: delta(s.jcards), public: s.jcards.public },
   ];
+  const a = anonStats.value;
+  if (a) {
+    // UTC calendar days, not rolling windows (the counter only keeps a per-day tally).
+    const anonDelta = (c: { today: number; last7d: number }) => `+${c.today} today · +${c.last7d} this week (UTC)`;
+    tiles.push(
+      { label: 'Mixtapes · signed out', total: a.mixtapes.total, delta: anonDelta(a.mixtapes), public: undefined },
+      { label: 'J-cards · signed out', total: a.jcards.total, delta: anonDelta(a.jcards), public: undefined },
+    );
+  }
+  return tiles;
+});
+
+// Per-day rows, with the signed-out columns joined in by day when available.
+const dailyRows = computed(() => {
+  const anonByDay = new Map((anonStats.value?.daily ?? []).map((d) => [d.day, d]));
+  return (stats.value?.daily ?? []).map((d) => {
+    const a = anonByDay.get(d.day);
+    const counts = [d.users, d.mixtapes, d.jcards];
+    if (anonStats.value) counts.push(a?.mixtapes ?? 0, a?.jcards ?? 0);
+    return { day: d.day, counts };
+  });
 });
 
 // Shared scale for the per-day bars so the three columns compare honestly.
-const dailyMax = computed(() =>
-  Math.max(1, ...(stats.value?.daily ?? []).flatMap((d) => [d.users, d.mixtapes, d.jcards])),
-);
+const dailyMax = computed(() => Math.max(1, ...dailyRows.value.flatMap((r) => r.counts)));
 const barWidth = (n: number) => `${(n / dailyMax.value) * 100}%`;
 
 // `day` is a plain YYYY-MM-DD (UTC); parse it as UTC so it never shifts a day.
@@ -231,25 +260,32 @@ const fmtDate = (iso: string) =>
             <div class="adm-stats">
               <div v-for="t in statTiles" :key="t.label" class="adm-stat">
                 <span class="adm-stat-label">{{ t.label }}</span>
-                <strong class="adm-stat-total">{{ t.counts.total.toLocaleString() }}</strong>
-                <span class="adm-stat-delta">+{{ t.counts.last24h }} today · +{{ t.counts.last7d }} this week</span>
-                <span v-if="t.counts.public !== undefined" class="adm-stat-delta">{{ t.counts.public }} public</span>
+                <strong class="adm-stat-total">{{ t.total.toLocaleString() }}</strong>
+                <span class="adm-stat-delta">{{ t.delta }}</span>
+                <span v-if="t.public !== undefined" class="adm-stat-delta">{{ t.public }} public</span>
               </div>
             </div>
+            <p v-if="anonStatsMissing" class="adm-stats-note">
+              Signed-out counts aren't set up yet: run Step 3f part 10 of SUPABASE_SETUP.md in Supabase.
+            </p>
 
-            <table class="adm-daily">
+            <table class="adm-daily" :class="{ 'adm-daily-wide': anonStats }">
               <thead>
                 <tr>
                   <th scope="col">Day</th>
                   <th scope="col">New users</th>
                   <th scope="col">Mixtapes</th>
                   <th scope="col">J-cards</th>
+                  <template v-if="anonStats">
+                    <th scope="col">Mixtapes (signed out)</th>
+                    <th scope="col">J-cards (signed out)</th>
+                  </template>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="d in stats.daily" :key="d.day">
+                <tr v-for="d in dailyRows" :key="d.day">
                   <th scope="row">{{ fmtDay(d.day) }}</th>
-                  <td v-for="(n, i) in [d.users, d.mixtapes, d.jcards]" :key="i">
+                  <td v-for="(n, i) in d.counts" :key="i">
                     <span class="adm-daily-bar" :style="{ width: barWidth(n) }" aria-hidden="true" />
                     <span class="adm-daily-num" :class="{ 'adm-daily-zero': n === 0 }">{{ n }}</span>
                   </td>

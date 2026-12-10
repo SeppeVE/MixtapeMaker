@@ -17,9 +17,24 @@ const REPORTED_AUTH_CODES = new Set([
   'unexpected_failure',
 ]);
 
+// Supabase's per-address cooldown between emails ("For security purposes,
+// you can only request this after 14 seconds."). It comes with the same
+// code as the project-wide email limit, but it only means this person pressed
+// the button again too soon, so it isn't something for us to look at.
+const COOLDOWN = /only request this after (\d+) seconds?/i;
+
+/** The seconds left on that cooldown, or null for any other error. */
+export function authCooldownSeconds(error: unknown): number | null {
+  const message = (error as { message?: unknown } | null)?.message;
+  if (typeof message !== 'string') return null;
+  const match = COOLDOWN.exec(message);
+  return match ? Number(match[1]) : null;
+}
+
 /** Send unexpected auth failures to Sentry; wrong passwords and the like stay out. */
 function reportAuthFailure(error: unknown, action: string) {
   if (!error) return;
+  if (authCooldownSeconds(error) !== null) return;
   const { status, code } = error as { status?: number; code?: string };
   const unexpected = !status || status >= 500 || (code !== undefined && REPORTED_AUTH_CODES.has(code));
   if (unexpected) reportError(error, { area: 'auth', extra: { action } });

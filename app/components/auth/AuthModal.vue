@@ -3,7 +3,7 @@ import { reportError } from '~/utils/reportError';
 import { ref, useTemplateRef } from 'vue';
 import { useRuntimeConfig } from '#app';
 import { useUiStore } from '~/stores/ui';
-import { useAuthStore } from '~/stores/auth';
+import { useAuthStore, authCooldownSeconds } from '~/stores/auth';
 import { trackEvent } from '~/utils/analytics';
 import TurnstileWidget from '~/components/auth/TurnstileWidget.vue';
 import { checkSignupEmail } from '~/utils/emailValidation';
@@ -87,7 +87,10 @@ async function handleSubmit() {
       ? await auth.signUp(email.value, password.value, captchaToken.value || undefined)
       : await auth.signIn(email.value, password.value, captchaToken.value || undefined);
     if (err) {
-      error.value = err.message;
+      const wait = authCooldownSeconds(err);
+      error.value = wait !== null
+        ? `Please wait ${wait} second${wait === 1 ? '' : 's'} before trying again.`
+        : err.message;
     } else if (isSignUp.value) {
       trackEvent('signed_up');
       success.value = true;

@@ -5,12 +5,21 @@ import type { Mixtape } from '~/types';
 import { useUiStore } from '~/stores/ui';
 import { useAuthStore } from '~/stores/auth';
 import { exportMixtapeToSpotify, exportMixtapeSidesToSpotify, SignInRequiredError, type ExportResult, type SideExportResult } from '~/utils/spotifyExport';
+import { isMixtapeUntitled } from '~/utils/mixtapeTitle';
 import { mixtapeFacts } from '~/utils/mixtapeStats';
 import { trackEvent } from '~/utils/analytics';
 import { getSpotifyExportMode, setSpotifyExportMode, type SpotifyExportMode } from '~/utils/localStorage';
 import IconUpload from '~icons/material-symbols/upload-rounded';
 
-const props = defineProps<{ mixtape: Mixtape }>();
+const props = defineProps<{
+  mixtape: Mixtape;
+  /**
+   * Called instead of exporting while the tape still has the default name, so
+   * the parent can ask for one (and call start() again once it's named).
+   * Without it, a toast asks for the name.
+   */
+  onTitleRequired?: () => void;
+}>();
 const ui = useUiStore();
 const auth = useAuthStore();
 
@@ -65,8 +74,15 @@ const combinedAdded = computed(() => okSideResults.value.reduce((sum, r) => sum 
 const combinedSkipped = computed(() => okSideResults.value.reduce((sum, r) => sum + (r.result?.skippedCount ?? 0), 0));
 
 async function handleClick() {
+  if (busy.value) return;
   if (!signedIn.value) {
     ui.openAuth('Sign in to export this tape as a Spotify playlist.');
+    return;
+  }
+  // Every export is a public playlist on the site account, so it needs a real name.
+  if (isMixtapeUntitled(props.mixtape.title)) {
+    if (props.onTitleRequired) props.onTitleRequired();
+    else ui.showToast('Give your mixtape a name before exporting to Spotify', 'error');
     return;
   }
 
@@ -130,6 +146,8 @@ async function handleClick() {
     state.value = 'error';
   }
 }
+
+defineExpose({ start: handleClick });
 </script>
 
 <template>

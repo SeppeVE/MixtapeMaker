@@ -6,6 +6,8 @@
 // Needs a signed-in Mixtape Maker user, because every playlist is public and
 // carries a title the visitor chose, on an account the site answers for.
 
+import { isMixtapeUntitled } from '../../../app/utils/mixtapeTitle';
+
 interface PlaylistInput {
   name: string;
   trackUris: string[];
@@ -46,7 +48,12 @@ function cleanName(raw: unknown): string {
     // eslint-disable-next-line no-control-regex
     ? raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH)
     : '';
-  return name || 'Untitled Mixtape';
+  // The site account shouldn't fill up with "Untitled Mixtape" playlists, so a
+  // tape needs a real name before it's exported (the client asks for one).
+  if (isMixtapeUntitled(name.replace(/\s*\(Side [AB]\)$/, ''))) {
+    throw createError({ statusCode: 400, statusMessage: 'Give your mixtape a name before exporting to Spotify' });
+  }
+  return name;
 }
 
 function parseBody(body: unknown): PlaylistInput[] {

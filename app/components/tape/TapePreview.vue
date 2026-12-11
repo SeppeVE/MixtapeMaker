@@ -36,7 +36,10 @@ const editingFor = ref(false);
 const forText = ref(props.mixtape.dedicatedTo ?? '');
 const titleInput = ref<HTMLInputElement | null>(null);
 const forInput = ref<HTMLInputElement | null>(null);
-const titleRequired = ref(false);
+// Why the title prompt is showing: a cloud save or a Spotify export needs a
+// real name. An export picks up again by itself once the tape is named.
+const titleRequiredFor = ref<'save' | 'export' | null>(null);
+const exportButton = ref<{ start: () => void } | null>(null);
 
 const totalA = computed(() => calculateTotalDuration(props.mixtape.sideA));
 const totalB = computed(() => calculateTotalDuration(props.mixtape.sideB));
@@ -47,25 +50,38 @@ const sideBStatus = computed(() => getSideStatus(totalB.value, maxDur.value));
 const isUntitled = computed(() => isMixtapeUntitled(props.mixtape.title));
 
 function startEditTitle() {
-  titleText.value = props.mixtape.title;
+  // Start blank on an unnamed tape, so typing doesn't append to the placeholder.
+  titleText.value = isUntitled.value ? '' : props.mixtape.title;
   editingTitle.value = true;
   nextTick(() => titleInput.value?.focus());
 }
 function saveTitle() {
   const trimmed = titleText.value.trim();
-  if (trimmed) {
-    emit('update', { title: trimmed });
-    if (!isMixtapeUntitled(trimmed)) titleRequired.value = false;
-  }
   editingTitle.value = false;
+  if (!trimmed) return;
+  emit('update', { title: trimmed });
+  if (isMixtapeUntitled(trimmed)) return;
+  const resumeExport = titleRequiredFor.value === 'export';
+  titleRequiredFor.value = null;
+  // Wait for the new title to reach the props before exporting with it.
+  if (resumeExport) nextTick(() => exportButton.value?.start());
 }
 function handleSaveClick() {
   if (isUntitled.value) {
-    titleRequired.value = true;
+    titleRequiredFor.value = 'save';
     startEditTitle();
     return;
   }
   emit('save');
+}
+function cancelTitle() {
+  editingTitle.value = false;
+  // Backing out of the name prompt drops the export it was holding.
+  if (titleRequiredFor.value === 'export') titleRequiredFor.value = null;
+}
+function handleExportNeedsTitle() {
+  titleRequiredFor.value = 'export';
+  startEditTitle();
 }
 function startEditFor() {
   forText.value = props.mixtape.dedicatedTo ?? '';
@@ -103,7 +119,7 @@ function saveFor() {
               placeholder="Name your tape..."
               @blur="saveTitle"
               @keydown.enter="saveTitle"
-              @keydown.escape="editingTitle = false"
+              @keydown.escape="cancelTitle"
             />
             <span
               v-else
@@ -114,8 +130,10 @@ function saveFor() {
               <template v-else>{{ mixtape.title }} <span class="meta-edit-hint">pencil</span></template>
             </span>
           </div>
-          <p v-if="titleRequired && isUntitled" class="meta-title-warning">
-            Give your tape a name before saving to the cloud
+          <p v-if="titleRequiredFor && isUntitled" class="meta-title-warning">
+            {{ titleRequiredFor === 'export'
+              ? 'Give your tape a name before exporting to Spotify'
+              : 'Give your tape a name before saving to the cloud' }}
           </p>
 
           <!-- Tape length -->
@@ -201,7 +219,12 @@ function saveFor() {
           <span class="action-btn-icon">▧</span>
           Create j-card
         </button>
-        <ExportToSpotify v-if="spotifyExportEnabled" :mixtape="mixtape" />
+        <ExportToSpotify
+          v-if="spotifyExportEnabled"
+          ref="exportButton"
+          :mixtape="mixtape"
+          @title-required="handleExportNeedsTitle"
+        />
         <div class="action-btn-divider" />
         <button class="btn action-btn action-btn-secondary" @click="emit('newMixtape')">
           <span class="action-btn-icon">+</span>

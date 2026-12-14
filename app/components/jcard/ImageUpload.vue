@@ -2,7 +2,7 @@
 import { reportError } from '~/utils/reportError';
 import { ref, computed } from 'vue';
 import { useAuthStore } from '~/stores/auth';
-import { uploadJCardImage } from '~/utils/supabaseImages';
+import { uploadJCardImage, UnreadableFileError } from '~/utils/supabaseImages';
 import IconCheck from '~icons/material-symbols/check-rounded';
 
 const props = defineProps<{
@@ -35,9 +35,22 @@ async function handleFile(file: File) {
     const { url, thumbUrl } = await uploadJCardImage(file, auth.user?.id, props.imageType, props.cardId);
     emit('change', { url, thumbUrl });
   } catch (e) {
-    error.value = 'Upload failed — try again';
     console.error(e);
-    reportError(e, { area: 'jcard-image-upload' });
+    // File type and size only: never the file name, which users write.
+    const extra = {
+      fileType: file.type,
+      fileSize: file.size,
+      signedIn: !!auth.user,
+      online: typeof navigator === 'undefined' ? undefined : navigator.onLine,
+    };
+    if (e instanceof UnreadableFileError) {
+      // The user's device, not our bug: one grouped warning, and tell them what to do.
+      error.value = "Couldn't read that file. If it's in iCloud, Google Drive or another cloud folder, save it to your device first and try again.";
+      reportError(e, { area: 'jcard-image-upload', level: 'warning', extra: { ...extra, reason: e.reason } });
+    } else {
+      error.value = 'Upload failed — try again';
+      reportError(e, { area: 'jcard-image-upload', extra });
+    }
   } finally {
     uploading.value = false;
   }

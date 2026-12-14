@@ -50,6 +50,15 @@ function toError(err: unknown): { error: Error; context: Record<string, unknown>
     err.message = scrubEmails(err.message);
     return { error: err, context };
   }
+  // DOM events (a FileReader or XHR ProgressEvent, an <img> error) carry no
+  // message; name the event so the issue says what failed, not "Unknown error".
+  if (typeof Event !== 'undefined' && err instanceof Event) {
+    const error = new Error(`${err.constructor?.name || 'Event'} "${err.type}"`);
+    error.name = 'EventError';
+    const target = err.target as { constructor?: { name?: string } } | null;
+    if (target?.constructor?.name) context.eventTarget = target.constructor.name;
+    return { error, context };
+  }
   const raw = err && typeof err === 'object' && typeof (err as { message?: unknown }).message === 'string'
     ? (err as { message: string }).message
     : typeof err === 'string' ? err : 'Unknown error';

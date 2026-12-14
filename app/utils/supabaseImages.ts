@@ -225,11 +225,29 @@ export async function duplicateJCardImages(
   return next;
 }
 
+/**
+ * The browser couldn't read the picked file's bytes. Happens when the file
+ * lives in a cloud folder (iCloud, Google Drive, OneDrive) that hasn't
+ * downloaded it, or was moved or changed after it was picked. Nothing we can
+ * retry: the user has to pick a local copy.
+ */
+export class UnreadableFileError extends Error {
+  /** The DOMException name the browser gave, e.g. NotReadableError. */
+  readonly reason: string;
+  constructor(cause: unknown) {
+    const reason = cause instanceof DOMException || cause instanceof Error ? cause.name : 'unknown';
+    super(`Could not read the selected file (${reason})`);
+    this.name = 'UnreadableFileError';
+    this.reason = reason;
+  }
+}
+
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
+    // The error event is a bare ProgressEvent; the useful part is reader.error.
+    reader.onerror = () => reject(new UnreadableFileError(reader.error));
     reader.readAsDataURL(blob);
   });
 }

@@ -68,6 +68,16 @@ function toError(err: unknown): { error: Error; context: Record<string, unknown>
   return { error, context };
 }
 
+/**
+ * A readable one-line summary for console logs. Logging a Supabase error
+ * object as-is prints "[object Object]" in Sentry's console breadcrumbs.
+ */
+export function describeError(err: unknown): string {
+  const { error, context } = toError(err);
+  const code = context.code ?? context.status;
+  return code !== undefined && !error.name.includes(String(code)) ? `${error.name} ${code}: ${error.message}` : `${error.name}: ${error.message}`;
+}
+
 /** Report a caught error to Sentry, unless it's one the app treats as normal. */
 export function reportError(err: unknown, { area, extra, level = 'error' }: ReportOptions): void {
   if (isExpected(err)) return;

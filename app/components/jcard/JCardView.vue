@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reportError } from '~/utils/reportError';
+import { reportError, describeError } from '~/utils/reportError';
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import type { JCard, JCardContent, Mixtape } from '~/types';
@@ -208,10 +208,18 @@ async function runSave(target: JCard, feedback: boolean): Promise<boolean> {
       persisted = true;
       imageFolderIds.add(saved.id);
       card.value = { ...card.value, id: saved.id, updatedAt: saved.updatedAt };
+      // The cloud may have stored a different mixtape link than we sent: a
+      // draft tape's id mapped to its cloud id, or a link to a tape that no
+      // longer exists dropped. Adopt it, unless the link was changed meanwhile.
+      const adoptLink = saved.mixtapeId !== (target.mixtapeId ?? null)
+        && (card.value.mixtapeId ?? null) === (target.mixtapeId ?? null);
+      if (adoptLink) card.value = { ...card.value, mixtapeId: saved.mixtapeId };
       if (saved.id !== target.id) {
         // Move the local copy over to the cloud id, so the library doesn't list the card twice.
-        saveJCardToLocal({ ...target, id: saved.id, updatedAt: saved.updatedAt });
+        saveJCardToLocal({ ...target, id: saved.id, updatedAt: saved.updatedAt, mixtapeId: saved.mixtapeId });
         deleteJCardFromLocal(target.id);
+      } else if (adoptLink) {
+        saveJCardToLocal(card.value);
       }
       // Only mark clean if no further edit was queued while the request was in flight.
       if (target === lastScheduled) cloudDirty.value = false;
@@ -222,7 +230,7 @@ async function runSave(target: JCard, feedback: boolean): Promise<boolean> {
     }
     report();
   } catch (e) {
-    console.error('Supabase sync failed:', e);
+    console.error('Supabase sync failed:', describeError(e));
     // The toast can still say "saved" here when the local copy worked, so
     // this report is the only sign that the card never reached the cloud.
     reportError(e, { area: 'jcard-save', extra: { savedLocally: localOk, firstCloudSave: !persisted } });

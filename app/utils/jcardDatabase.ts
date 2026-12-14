@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { CustomFont, JCard, JCardContent, JCardPreviewRow } from '../types';
 import { duplicateJCardImages } from './supabaseImages';
-import { jcardCloudId } from './cloudId';
+import { deterministicUuid, isCloudId, jcardCloudId } from './cloudId';
 
 interface DbJCard {
   id: string; user_id: string; mixtape_id: string | null;
@@ -101,6 +101,40 @@ export async function searchPublicJCards(
   return { cards: (data as DbJCardPreviewRow[]).map(dbToJCardPreviewRow), total: count ?? 0 };
 }
 
+/**
+ * Whether a write failed because `mixtape_id` points at a tape that isn't in
+ * the cloud: one deleted since the card was linked, or a local draft linked
+ * while signed out that was never saved (or was saved under a new id).
+ */
+function isMissingMixtapeError(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  return !!e && e.code === '23503' && typeof e.message === 'string' && e.message.includes('jcards_mixtape_id_fkey');
+}
+
+/**
+ * Run a jcards write, and if Postgres refuses it because the linked mixtape
+ * doesn't exist, retry with a link that does: a local draft's id is first
+ * mapped to the UUID its first cloud save gets (see saveMixtape), and failing
+ * that the link is dropped. A dead link must never cost the card its save.
+ * The returned row carries the link that was actually stored.
+ */
+async function withMixtapeLink<T>(mixtapeId: string | null | undefined, write: (mixtapeId: string | null) => Promise<T>): Promise<T> {
+  const first = mixtapeId ?? null;
+  try {
+    return await write(first);
+  } catch (err) {
+    if (!first || !isMissingMixtapeError(err)) throw err;
+  }
+  if (!isCloudId(first)) {
+    try {
+      return await write(deterministicUuid(first));
+    } catch (err) {
+      if (!isMissingMixtapeError(err)) throw err;
+    }
+  }
+  return write(null);
+}
+
 export async function createJCard(userId: string, input: {
   id?: string; title: string; content: JCardContent; mixtapeId?: string | null; isPublic?: boolean;
   isCopy?: boolean; copiedFromId?: string | null;
@@ -113,9 +147,11 @@ export async function createJCard(userId: string, input: {
   // files its images under `${userId}/${cardId}/` before inserting. Everyone
   // else lets Supabase generate one.
   if (input.id) row.id = input.id;
-  const { data, error } = await supabase.from('jcards').insert(row).select().single();
-  if (error) throw error;
-  return dbToJCard(data as DbJCard);
+  return withMixtapeLink(input.mixtapeId, async (mixtapeId) => {
+    const { data, error } = await supabase.from('jcards').insert({ ...row, mixtape_id: mixtapeId }).select().single();
+    if (error) throw error;
+    return dbToJCard(data as DbJCard);
+  });
 }
 
 export class JCardCopyError extends Error {
@@ -154,9 +190,13 @@ export async function updateJCard(id: string, patch: Partial<{ title: string; co
   if (patch.mixtapeId !== undefined) dbPatch.mixtape_id = patch.mixtapeId;
   if (patch.isPublic !== undefined) dbPatch.is_public = patch.isPublic;
   if (patch.isCopy !== undefined) dbPatch.is_copy = patch.isCopy;
-  const { data, error } = await supabase.from('jcards').update(dbPatch).eq('id', id).select().single();
-  if (error) throw error;
-  return dbToJCard(data as DbJCard);
+  const write = async (p: Record<string, unknown>) => {
+    const { data, error } = await supabase.from('jcards').update(p).eq('id', id).select().single();
+    if (error) throw error;
+    return dbToJCard(data as DbJCard);
+  };
+  if (patch.mixtapeId === undefined) return write(dbPatch);
+  return withMixtapeLink(patch.mixtapeId, (mixtapeId) => write({ ...dbPatch, mixtape_id: mixtapeId }));
 }
 
 export async function toggleJCardPublic(id: string, isPublic: boolean): Promise<void> {
@@ -184,9 +224,11 @@ export async function saveJCardById(userId: string, id: string, input: {
     is_public: input.isPublic, is_copy: input.isCopy, copied_from_id: input.copiedFromId,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await supabase.from('jcards').upsert(row).select().single();
-  if (error) throw error;
-  return dbToJCard(data as DbJCard);
+  return withMixtapeLink(input.mixtapeId, async (mixtapeId) => {
+    const { data, error } = await supabase.from('jcards').upsert({ ...row, mixtape_id: mixtapeId }).select().single();
+    if (error) throw error;
+    return dbToJCard(data as DbJCard);
+  });
 }
 
 /**
@@ -209,11 +251,13 @@ export async function upsertJCard(card: JCard, userId: string): Promise<JCard> {
     updated_at: new Date().toISOString(),
   };
 
-  const { data, error } = await supabase
-    .from('jcards')
-    .upsert(payload)
-    .select()
-    .single();
-  if (error) throw error;
-  return dbToJCard(data as DbJCard);
+  return withMixtapeLink(card.mixtapeId, async (mixtapeId) => {
+    const { data, error } = await supabase
+      .from('jcards')
+      .upsert({ ...payload, mixtape_id: mixtapeId })
+      .select()
+      .single();
+    if (error) throw error;
+    return dbToJCard(data as DbJCard);
+  });
 }

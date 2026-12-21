@@ -1140,6 +1140,22 @@ Resend's free plan covers 3,000 emails a month (100 a day), far more than
 sign-up confirmations need. Its dashboard also shows bounces per address, which
 Supabase's built-in mailer does not.
 
+### Mixtape Maker's live setup: Brevo
+
+Production sends through **Brevo**, not Resend. The domain `mixtape-maker.com`
+is authenticated in Brevo, and Supabase's SMTP settings use
+`smtp-relay.brevo.com`, port `587`, Brevo's SMTP login as the username and a
+Brevo **SMTP key** (not an API key) as the password. Brevo's free plan sends
+300 emails a day.
+
+### Styled confirmation email
+
+`supabase/email-templates/confirm-signup.html` is the branded sign-up email.
+In Supabase go to **Authentication → Emails → Templates → Confirm signup**,
+set the subject to `Confirm your Mixtape Maker account`, and paste the file
+into the message body. It uses `{{ .ConfirmationURL }}`, inline styles and
+tables only, because most mail apps strip `<style>` blocks.
+
 ## Step 5: Configure Your .env File
 
 1. In your project root, open or create the `.env` file

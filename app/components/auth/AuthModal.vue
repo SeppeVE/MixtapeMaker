@@ -3,7 +3,7 @@ import { reportError } from '~/utils/reportError';
 import { ref, useTemplateRef } from 'vue';
 import { useRuntimeConfig } from '#app';
 import { useUiStore } from '~/stores/ui';
-import { useAuthStore, authCooldownSeconds } from '~/stores/auth';
+import { useAuthStore, authCooldownSeconds, isEmailLimitError } from '~/stores/auth';
 import { trackEvent } from '~/utils/analytics';
 import TurnstileWidget from '~/components/auth/TurnstileWidget.vue';
 import { checkSignupEmail } from '~/utils/emailValidation';
@@ -90,7 +90,9 @@ async function handleSubmit() {
       const wait = authCooldownSeconds(err);
       error.value = wait !== null
         ? `Please wait ${wait} second${wait === 1 ? '' : 's'} before trying again.`
-        : err.message;
+        : isEmailLimitError(err)
+          ? "We can't send confirmation emails right now because a lot of people signed up in the last hour. Please try again later, or continue with Google."
+          : err.message;
     } else if (isSignUp.value) {
       trackEvent('signed_up');
       success.value = true;

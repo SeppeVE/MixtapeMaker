@@ -3,13 +3,12 @@ import { ref } from 'vue';
 import type { User, Session } from '@supabase/supabase-js';
 import * as Sentry from '@sentry/nuxt';
 import { supabase } from '~/utils/supabase';
-import { reportError } from '~/utils/reportError';
+import { reportError, reportMessage } from '~/utils/reportError';
 
 // Auth error codes that point at a problem on our side (captcha keys, email
 // sending limits, a disabled provider) rather than a user typo.
 const REPORTED_AUTH_CODES = new Set([
   'captcha_failed',
-  'over_email_send_rate_limit',
   'over_request_rate_limit',
   'email_provider_disabled',
   'provider_disabled',
@@ -31,10 +30,32 @@ export function authCooldownSeconds(error: unknown): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * The project-wide cap on sign-up emails was hit (Supabase answers 429
+ * "email rate limit exceeded"). Nothing the person typed is wrong and nothing
+ * they do fixes it; sending stays blocked until the hourly window resets.
+ */
+export function isEmailLimitError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === 'over_email_send_rate_limit' && authCooldownSeconds(error) === null;
+}
+
+// Every retry hits the same limit, so one person pressing "Sign up" a few
+// times used to open a fresh error each time. One warning per page load is
+// enough to tell us the limit is being reached.
+let emailLimitReported = false;
+
 /** Send unexpected auth failures to Sentry; wrong passwords and the like stay out. */
 function reportAuthFailure(error: unknown, action: string) {
   if (!error) return;
   if (authCooldownSeconds(error) !== null) return;
+  if (isEmailLimitError(error)) {
+    if (!emailLimitReported) {
+      emailLimitReported = true;
+      reportMessage('Sign-up email limit reached', { area: 'auth', extra: { action } });
+    }
+    return;
+  }
   const { status, code } = error as { status?: number; code?: string };
   const unexpected = !status || status >= 500 || (code !== undefined && REPORTED_AUTH_CODES.has(code));
   if (unexpected) reportError(error, { area: 'auth', extra: { action } });

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light only">
+  <title>Confirm your Mixtape Maker account</title>
+</head>
+<body style="margin:0; padding:0; background:#8FC9B7;">
+  <!-- Paste into Supabase: Authentication → Emails → Templates → Confirm signup.
+       Subject: Confirm your Mixtape Maker account
+       Inline styles and tables only, because most mail apps drop <style> and flexbox. -->
+  <div style="display:none; max-height:0; overflow:hidden;">One click and your account is ready to save mixtapes.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#8FC9B7;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px; background:#EFE8D6; border:2px solid #2A1E28; border-radius:12px;">
+          <tr>
+            <td style="background:#5B2838; border-radius:10px 10px 0 0; padding:24px 32px;" align="center">
+              <img src="https://mixtape-maker.com/android-chrome-192x192.png" width="56" height="56" alt="" style="display:block; border:0; margin:0 auto 10px;">
+              <div style="font-family:'Bebas Neue', Impact, 'Arial Narrow', Arial, sans-serif; font-size:30px; letter-spacing:2px; color:#FAF6EB; line-height:1;">MIXTAPE MAKER</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px; font-family:Georgia, 'Times New Roman', serif; color:#2A1E28;">
+              <h1 style="margin:0 0 12px; font-family:'Bebas Neue', Impact, 'Arial Narrow', Arial, sans-serif; font-size:28px; font-weight:normal; letter-spacing:1px; color:#5B2838;">Confirm your email</h1>
+              <p style="margin:0 0 24px; font-size:16px; line-height:1.5;">Thanks for signing up! Press the button below to confirm your address, and you're ready to save your mixtapes and J-cards to your account.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 24px;">
+                <tr>
+                  <td style="background:#D4A935; border:2px solid #2A1E28; border-radius:8px;">
+                    <a href="{{ .ConfirmationURL }}" style="display:inline-block; padding:14px 28px; font-family:Arial, Helvetica, sans-serif; font-size:16px; font-weight:bold; color:#2A1E28; text-decoration:none;">Confirm my email</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 8px; font-size:13px; line-height:1.5; color:#4A3A48;">Button not working? Copy this link into your browser:</p>
+              <p style="margin:0 0 24px; font-size:12px; line-height:1.5; word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#5B2838;">{{ .ConfirmationURL }}</a></p>
+              <p style="margin:0; font-size:13px; line-height:1.5; color:#4A3A48;">Didn't sign up for Mixtape Maker? You can ignore this email and no account will be created.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="border-top:2px dashed #DDD2B8; padding:16px 32px; font-family:Arial, Helvetica, sans-serif; font-size:12px; color:#4A3A48;" align="center">
+              <a href="https://mixtape-maker.com" style="color:#4A3A48;">mixtape-maker.com</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

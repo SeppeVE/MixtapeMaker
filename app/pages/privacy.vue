@@ -44,7 +44,7 @@ const PROVIDERS = [
   {
     name: 'Umami',
     role: 'Analytics',
-    what: 'A self-hosted copy of Umami, run by us on Vercel with its data in our own Supabase database, counts page views and a few button clicks without cookies. It records the page, referrer, country, browser and device type, not who you are.',
+    what: 'A self-hosted copy of Umami, run by us on Vercel with its data in our own Supabase database, counts page views and a few button clicks without cookies. To keep one visit together across page reloads it stores a visit token in your browser tab, which is deleted when you close the tab. It records the page, referrer, country, browser and device type, not who you are.',
   },
   {
     name: 'Spotify',
